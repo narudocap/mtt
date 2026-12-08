@@ -45,7 +45,7 @@ fmod NAT-AC is
   op pred : Nat -> Nat .
   vars M N : Nat .
   ---- Not s M + N = s (M + N): with id: 0, N := 0 gives s M = s M,
-  ---- which Maude rewrites forever (see examples/rpo/nat-id-loop.maude).
+  ---- which Maude rewrites forever (see examples/nat-id-loop.maude).
   eq s M + s N = s s (M + N) .
   eq 0 <= N = True .
   eq s M <= 0 = False .
