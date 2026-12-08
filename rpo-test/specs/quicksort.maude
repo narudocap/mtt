@@ -1,0 +1,79 @@
+---- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch02-sorting/quicksort.maude (strip-specs.py).
+---- Nipkow Ch.2 §2.3 Quicksort (+ Ex 2.2–2.3 variants) — NuITP 1.0
+---- The three cons equations below do not pass the RPO check.
+---- A defined operator is above every constructor, whatever precedence
+---- number it carries, and _:_ is a constructor. filterLt(I, L) is
+---- therefore above I : L, so quicksort(filterLt(I, L)) is above
+---- quicksort(I : L). The same holds for filterGe and filterGt.
+---- For quicksort2 the first argument increases, and the accumulator
+---- increases as well. Relating the precedences of quicksort, _:_,
+---- filterLt, _++_, and filterGe cannot put a constructor above a
+---- defined operator.
+---(
+  From the nipkow folder:
+  maude -allow-files ch02-sorting/quicksort.maude NuITP/NuITP-repo.maude
+---)
+
+load nipkow-nat.maude
+load nipkow-list.maude
+set include BOOL off .
+
+fmod QUICKSORT is
+  protecting NIPKOW-LIST .
+
+  vars I I' : Nat .
+  vars L YS : List .
+
+  ---- Elements of the list that are strictly smaller than the pivot.
+  op filterLt : Nat List -> List  .
+  eq filterLt(I, nil) = nil .
+  ceq filterLt(I, I' : L) = I' : filterLt(I, L) if I' < I = True .
+  ceq filterLt(I, I' : L) = filterLt(I, L) if I <= I' = True .
+
+  ---- Elements of the list that are greater than or equal to the pivot.
+  ---- Together with filterLt this is a partition of the list.
+  op filterGe : Nat List -> List  .
+  eq filterGe(I, nil) = nil .
+  ceq filterGe(I, I' : L) = I' : filterGe(I, L) if I <= I' = True .
+  ceq filterGe(I, I' : L) = filterGe(I, L) if I' < I = True .
+  ceq filterGe(I, I' : L) = filterGe(I, L) if I' <= I = True .
+
+  ---- Elements equal to the pivot.
+  op filterEq : Nat List -> List  .
+  eq filterEq(I, nil) = nil .
+  ceq filterEq(I, I' : L) = I' : filterEq(I, L) if I <= I' = True /\ I' <= I = True .
+  ceq filterEq(I, I' : L) = filterEq(I, L) if I < I' = True .
+  ceq filterEq(I, I' : L) = filterEq(I, L) if I' < I = True .
+
+  ---- Elements strictly greater than the pivot.
+  op filterGt : Nat List -> List  .
+  eq filterGt(I, nil) = nil .
+  ceq filterGt(I, I' : L) = I' : filterGt(I, L) if I < I' = True .
+  ceq filterGt(I, I' : L) = filterGt(I, L) if I' <= I = True .
+  ---- A split on a strict comparison yields I' < I, which implies I' <= I.
+  ceq filterGt(I, I' : L) = filterGt(I, L) if I' < I = True .
+
+  ---- Quicksort. The list is split into elements smaller than the pivot
+  ---- and elements greater than or equal to it, each part is sorted, and
+  ---- the pivot is placed between them.
+  op quicksort : List -> List  .
+  eq quicksort(nil) = nil .
+  ---- RPO check fails for this equation.
+  eq quicksort(I : L) = quicksort(filterLt(I, L)) ++ (I : quicksort(filterGe(I, L))) .
+
+  ---- Quicksort with an accumulator list, which is appended to the result.
+  op quicksort2 : List List -> List  .
+  eq quicksort2(nil, YS) = YS .
+  ---- RPO check fails for this equation.
+  eq quicksort2(I : L, YS) = quicksort2(filterLt(I, L), I : quicksort2(filterGe(I, L), YS)) .
+
+  ---- Quicksort that groups the elements equal to the pivot in one block.
+  op quicksort3 : List -> List  .
+  eq quicksort3(nil) = nil .
+  ---- RPO check fails for this equation.
+  eq quicksort3(I : L)
+    = quicksort3(filterLt(I, L))
+        ++ ((I : filterEq(I, L)) ++ quicksort3(filterGt(I, L))) .
+endfm
+
+set include BOOL off .

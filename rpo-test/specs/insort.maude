@@ -1,0 +1,41 @@
+---- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch02-sorting/insort.maude (strip-specs.py).
+---- Nipkow Ch.2 §2.2 Insertion sort (+ timing) — NuITP 1.0
+---(
+  From the nipkow folder:
+  maude -allow-files ch02-sorting/insort.maude NuITP/NuITP-repo.maude
+---)
+
+load nipkow-nat.maude
+load nipkow-list.maude
+set include BOOL off .
+
+fmod INSORT is
+  protecting NIPKOW-LIST .
+
+  vars I I' : Nat .
+  vars L L' : List .
+
+  ---- Insertion sort. Each element is inserted into the list obtained by sorting the rest.
+  op insort : List -> List  .
+  op insortAux : Nat List -> List  .
+
+  eq insort(nil) = nil .
+  eq insort(I : L) = insortAux(I, insort(L)) .
+
+  eq insortAux(I, nil) = I : nil .
+  ceq insortAux(I', I : L) = I' : I : L if I' <= I = True .
+  ceq insortAux(I', I : L) = I : insortAux(I', L) if I' > I = True .
+
+  ---- Number of steps taken by insertion sort.
+  op Tinsort : List -> Nat  .
+  op TinsortAux : Nat List -> Nat  .
+
+  eq Tinsort(nil) = 1 .
+  eq Tinsort(I : L) = Tinsort(L) + TinsortAux(I, insort(L)) + 1 .
+
+  eq TinsortAux(I, nil) = 1 .
+  ceq TinsortAux(I', I : L) = 1 if I' <= I = True .
+  ceq TinsortAux(I', I : L) = TinsortAux(I', L) + 1 if I' > I = True .
+endfm
+
+set include BOOL off .

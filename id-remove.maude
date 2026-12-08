@@ -1,0 +1,721 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude id-remove.maude
+---- ID-REMOVE[M]: remove the identity attributes (id:, left-id:, right-id:)
+---- from the operators of M, keeping what M computes. No options.
+---- Usage: make N is ID-REMOVE[M] endm
+---- Ported from Full Maude 3.5.1 (MODULE-VARIANTS, removeIds); the variants
+---- are computed with the metalevel's metaGetIrredundantVariant.
+----
+---- How it works:
+----   1. Identity equations (idEqs). The id attributes are dropped and the
+----      identity laws added as variant equations on kind variables:
+----      f(e, X) = X and f(X, e) = X (only the first if f is also comm). If f
+----      is assoc but not comm, also f(X, f(e, Y)) = f(X, Y) and/or
+----      f(f(X, e), Y) = f(X, Y), which make them coherent with associativity.
+----   2. Variants (getVariants). Matching modulo identity finds instances that
+----      plain matching does not: with id: 0, X + Y matches 5 with Y = 0. So
+----      each equation and rule is replaced by its variants with respect to the
+----      identity equations. The variants are those of a tuple holding the left
+----      side and the terms the condition binds (targets of rewrite conditions,
+----      patterns of := conditions); each one gives a statement with that left
+----      side, and with the right side and the rest of the condition
+----      instantiated by the variant's substitution. The original statement is
+----      one of its own variants.
+----   3. Subsumed statements are dropped (moreGeneralEqs, moreGeneralRls).
+---- The variants use variables named #n and %n, which Maude reserves for fresh
+---- variables (it drops the variant and narrowing attributes of statements
+---- with them), so they are renamed (unfresh): back to the name of the
+---- original variable when the variant's substitution maps it to the fresh
+---- variable, and otherwise to Vn and Wn.
+---- The result has M's sorts and its operators without ids, the identity
+---- equations, and the variants of M's equations and rules. Imports are
+---- transformed too (see id-remove at the end).
+---- Rejected with a warning (removeIdsChecked): operators with idem, and
+---- equations or rules whose left side is a single variable. Equations with
+---- owise are fine.
+
+fmod ID-REMOVE is
+  inc MODULE-TRANSFORMER .
+  pr CONVERSION .
+  pr EXT-BOOL .
+
+  ------------------------------------------------------------------------------
+  ---- Auxiliary sorts (FM VariantTripleSet)
+  ------------------------------------------------------------------------------
+
+  sort VariantTripleSet .
+  subsort Variant < VariantTripleSet .
+  op empty : -> VariantTripleSet [ctor] .
+  op _|_ : VariantTripleSet VariantTripleSet -> VariantTripleSet
+    [ctor assoc comm id: empty] .
+  eq X:Variant | X:Variant = X:Variant .
+
+  ------------------------------------------------------------------------------
+  ---- Variables
+  ------------------------------------------------------------------------------
+
+  var  V : Variable .
+  vars M M' : Module .
+  vars T T' T'' T''' T1 T1' T2 T2' LHS RHS : Term .
+  vars F QI : Qid .
+  vars AtS AtS' : AttrSet .
+  var  At : Attr .
+  vars Tp Tp' Tp'' : Type .
+  var  TpL : TypeList .
+  vars ODS ODS' : OpDeclSet .
+  vars EqS EqS' : EquationSet .
+  vars RlS RlS' : RuleSet .
+  vars Eq Eq' : Equation .
+  vars Rl Rl' : Rule .
+  vars Cond Cond1 Cond2 : Condition .
+  vars QIL OPT : QidList .
+  vars H H' : Header .
+  vars IL IL' : ImportList .
+  vars SS SS' : SortSet .
+  var  SSDS : SubsortDeclSet .
+  var  OPDS : OpDeclSet .
+  var  MAS : MembAxSet .
+  vars Msgs Msgs' : SystemMsgList .
+  vars Subst Subst' : Substitution .
+  var  VtS : VariantTripleSet .
+  var  TL : TermList .
+  vars N N' : Nat .
+  var  S : Sort .
+  var  V? : Variant? .
+  var  ME : ModuleExpression .
+
+  ------------------------------------------------------------------------------
+  ---- Statement selectors (FM-EXT-DECL)
+  ------------------------------------------------------------------------------
+
+  ops lhs rhs : Rule -> Term .
+  op cond : Rule -> Condition .
+  op atts : Rule -> AttrSet .
+  eq lhs(rl LHS => _ [_] .) = LHS .
+  eq lhs(crl LHS => _ if _ [_] .) = LHS .
+  eq rhs(rl _ => RHS [_] .) = RHS .
+  eq rhs(crl _ => RHS if _ [_] .) = RHS .
+  eq cond(rl _ => _ [_] .) = nil .
+  eq cond(crl _ => _ if Cond [_] .) = Cond .
+  eq atts(rl _ => _ [AtS] .) = AtS .
+  eq atts(crl _ => _ if _ [AtS] .) = AtS .
+
+  ops lhs rhs : Equation -> Term .
+  op cond : Equation -> Condition .
+  op atts : Equation -> AttrSet .
+  eq lhs(eq LHS = _ [_] .) = LHS .
+  eq lhs(ceq LHS = _ if _ [_] .) = LHS .
+  eq rhs(eq _ = RHS [_] .) = RHS .
+  eq rhs(ceq _ = RHS if _ [_] .) = RHS .
+  eq cond(eq _ = _ [_] .) = nil .
+  eq cond(ceq _ = _ if Cond [_] .) = Cond .
+  eq atts(eq _ = _ [AtS] .) = AtS .
+  eq atts(ceq _ = _ if _ [AtS] .) = AtS .
+
+  ---- Substitution application (FM _<<_; Core $applySubstitution)
+  op _<<_ : Term Substitution -> Term .
+  eq T << none = T .
+  eq C:Constant << Subst = C:Constant .
+  eq V << ((V <- T) ; Subst) = T .
+  eq V << Subst = V [owise] .
+  eq F[TL] << Subst = F[TL << Subst] .
+
+  op _<<_ : TermList Substitution -> TermList .
+  eq (T, TL:NeTermList) << Subst = (T << Subst, TL:NeTermList << Subst) .
+  eq empty << Subst = empty .
+
+  ------------------------------------------------------------------------------
+  ---- Fresh variables. The variants computed by metaGetIrredundantVariant use
+  ---- variables named #n and %n, which Maude reserves for fresh variables: it
+  ---- ignores the narrowing attribute of a rule, and the variant attribute of
+  ---- an equation, with such variables. unfresh(St, Subst) renames them in
+  ---- the statement St built from a variant with substitution Subst: a fresh
+  ---- variable W gets back the name of an original variable V if Subst maps V
+  ---- to W (e.g., E:Elt <- #1:Elt), and that name is not used yet in St; any
+  ---- other fresh variable (e.g., #1 and #2 in X:L <- #1:L #2:L) is renamed
+  ---- #n to Vn and %n to Wn, with primes added if the name is already used.
+  ------------------------------------------------------------------------------
+
+  op unfresh : Rule Substitution -> Rule .
+  op unfresh : Equation Substitution -> Equation .
+  ceq unfresh(rl T => T' [AtS] ., Subst') = (rl T << Subst => T' << Subst [AtS] .)
+    if Subst := unfreshSubst(vars(T) vars(T'), Subst') .
+  ceq unfresh(crl T => T' if Cond [AtS] ., Subst')
+    = (crl T << Subst => T' << Subst if Cond << Subst [AtS] .)
+    if Subst := unfreshSubst(vars(T) vars(T') vars(Cond), Subst') .
+  ceq unfresh(eq T = T' [AtS] ., Subst') = (eq T << Subst = T' << Subst [AtS] .)
+    if Subst := unfreshSubst(vars(T) vars(T'), Subst') .
+  ceq unfresh(ceq T = T' if Cond [AtS] ., Subst')
+    = (ceq T << Subst = T' << Subst if Cond << Subst [AtS] .)
+    if Subst := unfreshSubst(vars(T) vars(T') vars(Cond), Subst') .
+
+  ---- the variables of terms and conditions
+  op vars : TermList -> QidList .
+  eq vars(V) = V .
+  eq vars(C:Constant) = nil .
+  eq vars(F[TL]) = vars(TL) .
+  eq vars((T, TL:NeTermList)) = vars(T) vars(TL:NeTermList) .
+  eq vars(empty) = nil .
+
+  op vars : Condition -> QidList .
+  eq vars(T = T' /\ Cond) = vars(T) vars(T') vars(Cond) .
+  eq vars(T : S /\ Cond) = vars(T) vars(Cond) .
+  eq vars(T := T' /\ Cond) = vars(T) vars(T') vars(Cond) .
+  eq vars(T => T' /\ Cond) = vars(T) vars(T') vars(Cond) .
+  eq vars((nil).EqCondition) = nil .
+
+  op _<<_ : Condition Substitution -> Condition .
+  eq (T = T' /\ Cond) << Subst = (T << Subst = T' << Subst) /\ (Cond << Subst) .
+  eq (T : S /\ Cond) << Subst = (T << Subst : S) /\ (Cond << Subst) .
+  eq (T := T' /\ Cond) << Subst = (T << Subst := T' << Subst) /\ (Cond << Subst) .
+  eq (T => T' /\ Cond) << Subst = (T << Subst => T' << Subst) /\ (Cond << Subst) .
+  eq (nil).EqCondition << Subst = nil .
+
+  ---- unfreshSubst(QIL, Subst'): the renaming of the fresh variables in the
+  ---- list of variables QIL, given the variant's substitution Subst'; the
+  ---- third argument has the names already used
+  op unfreshSubst : QidList Substitution -> Substitution .
+  op unfreshSubst : QidList Substitution QidList Substitution -> Substitution .
+  eq unfreshSubst(QIL, Subst') = unfreshSubst(QIL, Subst', nonFreshNames(QIL), none) .
+  ceq unfreshSubst(V QIL, Subst', OPT, Subst)
+    = unfreshSubst(QIL, Subst', OPT QI,
+        (V <- qid(string(QI) + ":" + string(getType(V)))) ; Subst)
+    if isFresh(V) /\ not V inDom Subst
+   /\ QI := chooseName(V, Subst', OPT) .
+  eq unfreshSubst(QI QIL, Subst', OPT, Subst) = unfreshSubst(QIL, Subst', OPT, Subst) [owise] .
+  eq unfreshSubst(nil, _, _, Subst) = Subst .
+
+  ---- chooseName(W, Subst', OPT): the name of a variable mapped to W by
+  ---- Subst', if not in OPT; otherwise Vn for #n and Wn for %n (with primes)
+  op chooseName : Variable Substitution QidList -> Qid .
+  ceq chooseName(V, Subst', OPT) = QI
+    if QI := origName(V, Subst') /\ not QI inList OPT .
+  eq chooseName(V, Subst', OPT)
+    = newName(prefix(V) + substr(string(getName(V)), 1, length(string(getName(V)))), OPT)
+    [owise] .
+
+  ---- the name of a variable that the substitution maps to the variable W
+  op origName : Variable Substitution -> QidList .
+  eq origName(V, (V':Variable <- V) ; _) = getName(V':Variable) .
+  eq origName(V, Subst) = nil [owise] .
+
+  op isFresh : Variable -> Bool .
+  eq isFresh(V)
+    = substr(string(getName(V)), 0, 1) == "#" or substr(string(getName(V)), 0, 1) == "%" .
+
+  op prefix : Variable -> String .
+  eq prefix(V) = if substr(string(getName(V)), 0, 1) == "#" then "V" else "W" fi .
+
+  op nonFreshNames : QidList -> QidList .
+  eq nonFreshNames(V QIL)
+    = (if isFresh(V) then nil else getName(V) fi) nonFreshNames(QIL) .
+  eq nonFreshNames(nil) = nil .
+
+  ---- newName(Str, OPT): Str, with primes added until it is not in OPT
+  op newName : String QidList -> Qid .
+  eq newName(Str:String, OPT)
+    = if qid(Str:String) inList OPT then newName(Str:String + "'", OPT)
+      else qid(Str:String) fi .
+
+  op _inList_ : Qid QidList -> Bool .
+  eq QI inList (_ QI _) = true .
+  eq QI inList OPT = false [owise] .
+
+  op _inDom_ : Variable Substitution -> Bool .
+  eq V inDom ((V <- _) ; _) = true .
+  eq V inDom Subst = false [owise] .
+
+  ------------------------------------------------------------------------------
+  ---- Module setters / adders (FM-UNIT, fmod/mod only)
+  ------------------------------------------------------------------------------
+
+  op setOps : Module OpDeclSet -> Module .
+  eq setOps(fmod H is IL sorts SS . SSDS _ MAS EqS endfm, ODS')
+    = fmod H is IL sorts SS . SSDS ODS' MAS EqS endfm .
+  eq setOps(mod H is IL sorts SS . SSDS _ MAS EqS RlS endm, ODS')
+    = mod H is IL sorts SS . SSDS ODS' MAS EqS RlS endm .
+  eq setOps(fth H is IL sorts SS . SSDS _ MAS EqS endfth, ODS')
+    = fth H is IL sorts SS . SSDS ODS' MAS EqS endfth .
+  eq setOps(th H is IL sorts SS . SSDS _ MAS EqS RlS endth, ODS')
+    = th H is IL sorts SS . SSDS ODS' MAS EqS RlS endth .
+
+  op setEqs : Module EquationSet -> Module .
+  eq setEqs(fmod H is IL sorts SS . SSDS OPDS MAS _ endfm, EqS')
+    = fmod H is IL sorts SS . SSDS OPDS MAS EqS' endfm .
+  eq setEqs(mod H is IL sorts SS . SSDS OPDS MAS _ RlS endm, EqS')
+    = mod H is IL sorts SS . SSDS OPDS MAS EqS' RlS endm .
+  eq setEqs(fth H is IL sorts SS . SSDS OPDS MAS _ endfth, EqS')
+    = fth H is IL sorts SS . SSDS OPDS MAS EqS' endfth .
+  eq setEqs(th H is IL sorts SS . SSDS OPDS MAS _ RlS endth, EqS')
+    = th H is IL sorts SS . SSDS OPDS MAS EqS' RlS endth .
+
+  op setRls : Module RuleSet -> Module .
+  eq setRls(mod H is IL sorts SS . SSDS OPDS MAS EqS _ endm, RlS')
+    = mod H is IL sorts SS . SSDS OPDS MAS EqS RlS' endm .
+  ---- fmod + none stays fmod; fmod + rules becomes mod (as in FM-UNIT)
+  eq setRls(fmod H is IL sorts SS . SSDS OPDS MAS EqS endfm, none)
+    = fmod H is IL sorts SS . SSDS OPDS MAS EqS endfm .
+  eq setRls(fmod H is IL sorts SS . SSDS OPDS MAS EqS endfm, RlS)
+    = mod H is IL sorts SS . SSDS OPDS MAS EqS RlS endm .
+  eq setRls(th H is IL sorts SS . SSDS OPDS MAS EqS _ endth, RlS')
+    = th H is IL sorts SS . SSDS OPDS MAS EqS RlS' endth .
+  eq setRls(fth H is IL sorts SS . SSDS OPDS MAS EqS endfth, none)
+    = fth H is IL sorts SS . SSDS OPDS MAS EqS endfth .
+  eq setRls(fth H is IL sorts SS . SSDS OPDS MAS EqS endfth, RlS)
+    = th H is IL sorts SS . SSDS OPDS MAS EqS RlS endth .
+
+  op setSorts : Module SortSet -> Module .
+  eq setSorts(fmod H is IL sorts _ . SSDS OPDS MAS EqS endfm, SS')
+    = fmod H is IL sorts SS' . SSDS OPDS MAS EqS endfm .
+  eq setSorts(mod H is IL sorts _ . SSDS OPDS MAS EqS RlS endm, SS')
+    = mod H is IL sorts SS' . SSDS OPDS MAS EqS RlS endm .
+  eq setSorts(fth H is IL sorts _ . SSDS OPDS MAS EqS endfth, SS')
+    = fth H is IL sorts SS' . SSDS OPDS MAS EqS endfth .
+  eq setSorts(th H is IL sorts _ . SSDS OPDS MAS EqS RlS endth, SS')
+    = th H is IL sorts SS' . SSDS OPDS MAS EqS RlS endth .
+
+  op setImports : Module ImportList -> Module .
+  eq setImports(fmod H is _ sorts SS . SSDS OPDS MAS EqS endfm, IL')
+    = fmod H is IL' sorts SS . SSDS OPDS MAS EqS endfm .
+  eq setImports(mod H is _ sorts SS . SSDS OPDS MAS EqS RlS endm, IL')
+    = mod H is IL' sorts SS . SSDS OPDS MAS EqS RlS endm .
+  eq setImports(fth H is _ sorts SS . SSDS OPDS MAS EqS endfth, IL')
+    = fth H is IL' sorts SS . SSDS OPDS MAS EqS endfth .
+  eq setImports(th H is _ sorts SS . SSDS OPDS MAS EqS RlS endth, IL')
+    = th H is IL' sorts SS . SSDS OPDS MAS EqS RlS endth .
+
+  op addOps : OpDeclSet Module -> Module .
+  eq addOps(ODS, M) = setOps(M, ODS getOps(M)) .
+
+  op addSorts : SortSet Module -> Module .
+  eq addSorts(SS, M) = setSorts(M, (SS ; getSorts(M))) .
+
+  op addEqs : EquationSet Module -> Module .
+  eq addEqs(EqS, M) = setEqs(M, EqS getEqs(M)) .
+
+  op _in_ : Attr AttrSet -> Bool .
+  eq At in At _ = true .
+  eq At in AtS = false [owise] .
+
+  ------------------------------------------------------------------------------
+  ---- Input checks (FM CHECK-INPUT-MODULE)
+  ------------------------------------------------------------------------------
+
+  op nonValidAttrs : OpDeclSet AttrSet -> Bool .
+  eq nonValidAttrs(op _ : _ -> _ [At _] . _, At _) = true .
+  eq nonValidAttrs(_, _) = false [owise] .
+
+  op singleVbleInLHSs : RuleSet -> Bool .
+  eq singleVbleInLHSs(rl V => _ [_] . _) = true .
+  eq singleVbleInLHSs(crl V => _ if _ [_] . _) = true .
+  eq singleVbleInLHSs(RlS) = false [owise] .
+
+  op singleVbleInLHSs : EquationSet -> Bool .
+  eq singleVbleInLHSs(eq V = _ [_] . _) = true .
+  eq singleVbleInLHSs(ceq V = _ if _ [_] . _) = true .
+  eq singleVbleInLHSs(EqS) = false [owise] .
+
+  ------------------------------------------------------------------------------
+  ---- In terms of the theory: for each operator f, B_f are its axioms among
+  ---- {assoc, comm} and U_f its identity laws f(e, x) = x, f(x, e) = x. The
+  ---- variants are computed modulo B with Ũ, the B-coherence completion of U:
+  ---- Ũ_f = U_f, except when f is assoc but not comm, where f(x, f(e, y)) =
+  ---- f(x, y) (for a left identity) and f(f(x, e), y) = f(x, y) (for a right
+  ---- one) are added.
+  ---- Two auxiliary modules are built:
+  ---- - makeIdsTuplingModule(M): M's operators without ids, Ũ as variant
+  ----   equations, no rules, plus the sort Tuple and one tupling operator
+  ----   <_,...,_> : [s] [s1] ... [sn] -> [Tuple] per statement shape, where [s]
+  ----   is the kind of the left side and [si] the kinds of the terms its
+  ----   condition binds. The variants are computed here.
+  ---- - addTupling(M, M): M itself, with its ids, plus the tupling operators.
+  ----   The variants are normalized here, so that identity elements collapse.
+  ------------------------------------------------------------------------------
+
+  op removeIds : Module -> Module .
+  op removeIdsIn : Module Module -> Module .
+  ---- the module without ids, with the identity equations and the variants of
+  ---- its equations and rules
+  op getVariants : Module Module RuleSet -> RuleSet .
+  ---- the variants of each rule. First module: where variants are computed
+  ---- (makeIdsTuplingModule); second: where they are normalized (addTupling).
+  op getVariants : Module Module EquationSet -> EquationSet .
+  ---- the same for equations
+  op getVariants# : Module Module Term -> VariantTripleSet .
+  ---- the variants of a tuple term (the second module is not used)
+  op getRlVariants : Module VariantTripleSet Term Condition AttrSet -> RuleSet .
+  ---- one rule per variant of the tuple: left side from the tuple, right side
+  ---- and condition instantiated by the variant's substitution (makeCond)
+  op getEqVariants : Module VariantTripleSet Term Condition AttrSet -> EquationSet .
+  ---- the same for equations
+
+  ---- makeIdsModule(M) has M's operators without ids, the identity equations
+  ---- and no rules; to it are added the variants of M's own equations (M is
+  ---- the structured module; imports are handled by id-remove) and its rules are set
+  ---- to the variants of M's rules. Then subsumed statements are dropped. The
+  ---- input checks are done before, in removeIdsChecked.
+  eq removeIds(M) = removeIdsIn(M, M) .
+  ---- removeIdsIn(M, FM): FM is the flattened module of M. The variants of the
+  ---- statements of M are computed with the identities of all the operators
+  ---- of FM, those of the imported modules included: with _,_ of SET{Nat}
+  ---- (id: empty), eq f((N, S)) = N gets the variant f(N) = N.
+  eq removeIdsIn(M, M')
+    = moreGeneralEqs(moreGeneralRls(
+        setRls(
+          addEqs(
+            getVariants(makeIdsTuplingModule(M, descentModule(M')),
+              addTupling(M, descentModule(M')), getEqs(M)),
+            makeIdsModule(M)),
+          getVariants(makeIdsTuplingModule(M, descentModule(M')),
+            addTupling(M, descentModule(M')), getRls(M))),
+        makeIdsModule(descentModule(M'))),
+      makeIdsModule(descentModule(M'))) .
+
+  ---- The flattened module of a parameterized module, for the descent
+  ---- functions: without the parameters in its header, since it already
+  ---- contains the sorts and operators of the parameter theories.
+  op descentModule : Module -> Module .
+  eq descentModule(fmod F{_:ParameterDeclList} is IL sorts SS . SSDS ODS MAS EqS endfm)
+    = fmod F is IL sorts SS . SSDS ODS MAS EqS endfm .
+  eq descentModule(mod F{_:ParameterDeclList} is IL sorts SS . SSDS ODS MAS EqS RlS endm)
+    = mod F is IL sorts SS . SSDS ODS MAS EqS RlS endm .
+  eq descentModule(M) = M [owise] .
+
+  eq getVariants(M, M', Rl RlS)
+    = getRlVariants(M', getVariants#(M, M', makeTuple(lhs(Rl), cond(Rl))),
+                    rhs(Rl), cond(Rl), atts(Rl))
+      getVariants(M, M', RlS) .
+  eq getVariants(M, M', (none).RuleSet) = none .
+
+  eq getVariants(M, M', Eq EqS)
+    = getEqVariants(M', getVariants#(M, M', makeTuple(lhs(Eq), cond(Eq))),
+                    rhs(Eq), cond(Eq), atts(Eq))
+      getVariants(M, M', EqS) .
+  eq getVariants(M, M', (none).EquationSet) = none .
+
+  ---- All irredundant variants of T: metaGetIrredundantVariant is asked for
+  ---- variant number 0, 1, 2, ... until there are no more. (Full Maude used
+  ---- getVariants(M, T, 1, irreducible ACUUnify minimal-unifiers).)
+  eq getVariants#(M, _, T)
+    = collectVariants(M, T, 0) .
+
+  op collectVariants : Module Term Nat -> VariantTripleSet .
+  op collectVariants : Module Term Nat Variant? -> VariantTripleSet .
+  eq collectVariants(M, T, N)
+    = collectVariants(M, T, N, metaGetIrredundantVariant(M, T, empty, 0, N)) .
+  eq collectVariants(M, T, N, {T', Subst, N', _:Parent, _:Bool})
+    = {T', Subst, N', none, false} | collectVariants(M, T, s N) .
+  eq collectVariants(M, T, N, V?) = empty [owise] .
+
+  eq getRlVariants(M, ({'@<@_@>@[T], Subst, _:Nat, _:Parent, _:Bool} | VtS), T', nil, AtS)
+    = unfresh(rl getTerm(metaNormalize(M, T))
+         => getTerm(metaNormalize(M, T' << Subst)) [AtS] ., Subst)
+      getRlVariants(M, VtS, T', nil, AtS) .
+  eq getRlVariants(M, ({F[T, TL], Subst, _:Nat, _:Parent, _:Bool} | VtS), T', Cond, AtS)
+    = unfresh(crl getTerm(metaNormalize(M, T))
+         => getTerm(metaNormalize(M, T' << Subst))
+         if makeCond(TL, Cond, Subst) [AtS] ., Subst)
+      getRlVariants(M, VtS, T', Cond, AtS) .
+  eq getRlVariants(_, empty, _, _, _) = none .
+
+  eq getEqVariants(M, ({'@<@_@>@[T], Subst, _:Nat, _:Parent, _:Bool} | VtS), T', nil, AtS)
+    = unfresh(eq getTerm(metaNormalize(M, T))
+         = getTerm(metaNormalize(M, T' << Subst)) [AtS] ., Subst)
+      getEqVariants(M, VtS, T', nil, AtS) .
+  eq getEqVariants(M, ({F[T, TL], Subst, _:Nat, _:Parent, _:Bool} | VtS), T', Cond, AtS)
+    = unfresh(ceq getTerm(metaNormalize(M, T))
+         = getTerm(metaNormalize(M, T' << Subst))
+         if makeCond(TL, Cond, Subst) [AtS] ., Subst)
+      getEqVariants(M, VtS, T', Cond, AtS) .
+  eq getEqVariants(_, empty, _, _, _) = none .
+
+  ------------------------------------------------------------------------------
+  ---- Tupling: the left side and the terms the condition binds are put in one
+  ---- term, so their variants are computed together. makeTuple builds it
+  ---- (the operator's name, e.g. @<@_,_@>@, records how many terms there are);
+  ---- makeCond rebuilds the condition of a variant: the bound terms come from
+  ---- the variant tuple, the other parts are instantiated by its substitution.
+  ------------------------------------------------------------------------------
+
+  op makeTuple : Term Condition -> Term .
+  op tupleTermList : Condition -> TermList .
+  eq makeTuple(T, Cond)
+    = if Cond == nil
+      then qid("@<@_@>@")[T]
+      else qid("@<@_" + tupleId(Cond) + "@>@")[T, tupleTermList(Cond)]
+      fi .
+  eq tupleTermList(_ => T'' /\ Cond) = (T'', tupleTermList(Cond)) .
+  eq tupleTermList(_ = _ /\ Cond) = tupleTermList(Cond) .
+  eq tupleTermList(_ : _ /\ Cond) = tupleTermList(Cond) .
+  eq tupleTermList(T' := _ /\ Cond) = (T', tupleTermList(Cond)) .
+  eq tupleTermList(nil) = empty .
+
+  op makeCond : TermList Condition Substitution -> Condition .
+  eq makeCond((T, TL), T' => T'' /\ Cond, Subst)
+    = (T' << Subst) => T /\ makeCond(TL, Cond, Subst) .
+  eq makeCond((T, TL), T' := T'' /\ Cond, Subst)
+    = T := (T'' << Subst) /\ makeCond(TL, Cond, Subst) .
+  eq makeCond(TL, T' = T'' /\ Cond, Subst)
+    = (T' << Subst) = (T'' << Subst) /\ makeCond(TL, Cond, Subst) .
+  eq makeCond(TL, T' : S /\ Cond, Subst)
+    = (T' << Subst) : S /\ makeCond(TL, Cond, Subst) .
+  eq makeCond(empty, nil, _) = nil .
+
+  ------------------------------------------------------------------------------
+  ---- The auxiliary modules (see removeIds above)
+  ------------------------------------------------------------------------------
+
+  op makeIdsTuplingModule : Module Module -> Module .
+  op makeIdsModule : Module -> Module .
+  op addTupling : Module Module -> Module .
+  ---- addTupling(M, M'): M' plus the sort Tuple and the tupling operators for
+  ---- the statements of M (M' is makeIdsModule(FM), or FM itself, with FM
+  ---- the flattened module of M)
+
+  eq makeIdsTuplingModule(M, M') = addTupling(M, makeIdsModule(M')) .
+
+  eq makeIdsModule(M)
+    = setEqs(
+        setOps(
+          setRls(M, none),
+          removeIds(getOps(M))),
+        idEqs(M, getOps(M))) .
+
+  eq addTupling(M, M')
+    = addOps(
+        tuplingOps(M, getEqs(M), getRls(M)),
+        addSorts('Tuple, M')) .
+
+  op kindVar : Module Type Qid -> Qid .
+  eq kindVar(M, Tp, QI) = qid(string(QI) + ":" + string(getKind(M, Tp))) .
+
+  ---- Identity equations, with kind variables X and Y (step 1 in the header).
+  op idEqs : Module OpDeclSet -> EquationSet .
+  eq idEqs(M, op F : Tp _ -> _ [left-id(T) AtS] . ODS)
+    = (eq F[T, kindVar(M, Tp, 'X)] = kindVar(M, Tp, 'X) [variant] .)
+      if assoc in AtS and not comm in AtS
+      then (eq F[kindVar(M, Tp, 'X), F[T, kindVar(M, Tp, 'Y)]]
+              = F[kindVar(M, Tp, 'X), kindVar(M, Tp, 'Y)]
+              [variant] .)
+      else none
+      fi
+      idEqs(M, ODS) .
+  eq idEqs(M, op F : Tp _ -> _ [right-id(T) AtS] . ODS)
+    = (eq F[kindVar(M, Tp, 'X), T] = kindVar(M, Tp, 'X) [variant] .)
+      if assoc in AtS and not comm in AtS
+      then (eq F[F[kindVar(M, Tp, 'X), T], kindVar(M, Tp, 'Y)]
+              = F[kindVar(M, Tp, 'X), kindVar(M, Tp, 'Y)]
+              [variant] .)
+      else none
+      fi
+      idEqs(M, ODS) .
+  eq idEqs(M, op F : Tp _ -> _ [id(T) AtS] . ODS)
+    = if comm in AtS
+      then (eq F[T, kindVar(M, Tp, 'X)] = kindVar(M, Tp, 'X) [variant] .)
+      else (eq F[kindVar(M, Tp, 'X), T] = kindVar(M, Tp, 'X) [variant] .)
+           (eq F[T, kindVar(M, Tp, 'X)] = kindVar(M, Tp, 'X) [variant] .)
+      fi
+      if assoc in AtS and not comm in AtS
+      then (eq F[kindVar(M, Tp, 'X), F[T, kindVar(M, Tp, 'Y)]]
+              = F[kindVar(M, Tp, 'X), kindVar(M, Tp, 'Y)]
+              [variant] .)
+           (eq F[F[kindVar(M, Tp, 'X), T], kindVar(M, Tp, 'Y)]
+              = F[kindVar(M, Tp, 'X), kindVar(M, Tp, 'Y)]
+              [variant] .)
+      else none
+      fi
+      idEqs(M, ODS) .
+  eq idEqs(_, _) = none [owise] .
+
+  op removeIds : OpDeclSet -> OpDeclSet .
+  eq removeIds(op F : TpL -> Tp [id(_) AtS] . ODS)
+    = removeIds(op F : TpL -> Tp [AtS] . ODS) .
+  eq removeIds(op F : TpL -> Tp [left-id(_) AtS] . ODS)
+    = removeIds(op F : TpL -> Tp [AtS] . ODS) .
+  eq removeIds(op F : TpL -> Tp [right-id(_) AtS] . ODS)
+    = removeIds(op F : TpL -> Tp [AtS] . ODS) .
+  eq removeIds(ODS) = ODS [owise] .
+
+  op tuplingOps : Module EquationSet RuleSet -> OpDeclSet .
+  op tuplingOps : Module EquationSet -> OpDeclSet .
+  op tuplingOps : Module RuleSet -> OpDeclSet .
+  eq tuplingOps(M, EqS, RlS) = tuplingOps(M, EqS) tuplingOps(M, RlS) .
+  eq tuplingOps(M, eq LHS = _ [_] . EqS)
+    = (op qid("@<@_@>@") : getKind(M, leastSort(M, LHS)) -> '`[Tuple`] [none] .)
+      tuplingOps(M, EqS) .
+  eq tuplingOps(M, ceq LHS = _ if Cond [_] . EqS)
+    = (op qid("@<@_" + tupleId(Cond) + "@>@")
+         : getKind(M, leastSort(M, LHS)) arityCond(M, Cond) -> '`[Tuple`] [none] .)
+      tuplingOps(M, EqS) .
+  eq tuplingOps(_, (none).EquationSet) = none .
+  eq tuplingOps(M, rl LHS => _ [_] . RlS)
+    = (op qid("@<@_@>@") : getKind(M, leastSort(M, LHS)) -> '`[Tuple`] [none] .)
+      tuplingOps(M, RlS) .
+  eq tuplingOps(M, crl LHS => _ if Cond [_] . RlS)
+    = (op qid("@<@_" + tupleId(Cond) + "@>@")
+         : getKind(M, leastSort(M, LHS)) arityCond(M, Cond) -> '`[Tuple`] [none] .)
+      tuplingOps(M, RlS) .
+  eq tuplingOps(_, (none).RuleSet) = none .
+
+  op arityCond : Module Condition -> TypeList .
+  eq arityCond(M, _ => T' /\ Cond) = getKind(M, leastSort(M, T')) arityCond(M, Cond) .
+  eq arityCond(M, T := _ /\ Cond) = getKind(M, leastSort(M, T)) arityCond(M, Cond) .
+  eq arityCond(M, _ = _ /\ Cond) = arityCond(M, Cond) .
+  eq arityCond(M, _ : _ /\ Cond) = arityCond(M, Cond) .
+  eq arityCond(_, nil) = nil .
+
+  op tupleId : Condition -> String .
+  eq tupleId(_ => _ /\ Cond) = ",_" + tupleId(Cond) .
+  eq tupleId(_ := _ /\ Cond) = ",_" + tupleId(Cond) .
+  eq tupleId(_ = _ /\ Cond) = tupleId(Cond) .
+  eq tupleId(_ : _ /\ Cond) = tupleId(Cond) .
+  eq tupleId(_) = "" .
+
+  ------------------------------------------------------------------------------
+  ---- moreGeneralEqs / moreGeneralRls (FM-UNIT): drop subsumed statements.
+  ---- A statement is dropped if another one of the module is more general:
+  ---- it matches it, sides and condition together, modulo the module's
+  ---- axioms. Both must have conditions of the same shape. The statements are
+  ---- encoded as terms with the auxiliary operators @--@ (a pair of sides), @-@
+  ---- (a single term, for a membership condition), and
+  ---- @/\@ (conjunction).
+  ------------------------------------------------------------------------------
+
+  ---- moreGeneralEqs(M, M'): M without its subsumed equations, matched in
+  ---- M', the flattened module without identities, so that a variant is
+  ---- not subsumed modulo an identity it was computed for.
+  op moreGeneralEqs : Module Module -> Module .
+  op moreGeneralRls : Module Module -> Module .
+  op $moreGeneralEqs : Module Module EquationSet EquationSet -> Module .
+  op $moreGeneralRls : Module Module RuleSet RuleSet -> Module .
+  op $moreGeneral : Module Equation Equation -> Bool .
+  op $moreGeneral : Module Rule Rule -> Bool .
+  op $moreGeneral : Module Condition Condition Term Term -> Bool .
+
+  eq moreGeneralEqs(M, M')
+    = $moreGeneralEqs(
+        M,
+        addOps((op '@/\@ : '@@@ '@@@ -> '@@@ [assoc] .
+                op '@-@ : 'Universal -> '@@@ [poly(1)] .
+                op '@--@ : 'Universal 'Universal -> '@@@ [poly(1 2)] .),
+               addSorts('@@@, M')),
+        getEqs(M), getEqs(M)) .
+  eq moreGeneralRls(M, M')
+    = $moreGeneralRls(
+        M,
+        addOps((op '@/\@ : '@@@ '@@@ -> '@@@ [assoc] .
+                op '@-@ : 'Universal -> '@@@ [poly(1)] .
+                op '@--@ : 'Universal 'Universal -> '@@@ [poly(1 2)] .),
+               addSorts('@@@, M')),
+        getRls(M), getRls(M)) .
+
+  ceq $moreGeneralEqs(M, M', Eq EqS, Eq Eq' EqS')
+    = $moreGeneralEqs(M, M', EqS, Eq' EqS')
+    if $moreGeneral(M', Eq', Eq) .
+  eq $moreGeneralEqs(M, M', EqS, EqS') = setEqs(M, EqS') [owise] .
+
+  ceq $moreGeneralRls(M, M', Rl RlS, Rl Rl' RlS')
+    = $moreGeneralRls(M, M', RlS, Rl' RlS')
+    if $moreGeneral(M', Rl', Rl) .
+  eq $moreGeneralRls(M, M', RlS, RlS') = setRls(M, RlS') [owise] .
+
+  eq $moreGeneral(M, Eq, Eq')
+    = sameKind(M, leastSort(M, lhs(Eq)), leastSort(M, lhs(Eq')))
+      and-then
+      $moreGeneral(M, cond(Eq), cond(Eq'),
+                   '@--@[lhs(Eq), rhs(Eq)], '@--@[lhs(Eq'), rhs(Eq')]) .
+
+  eq $moreGeneral(M, Rl, Rl')
+    = sameKind(M, leastSort(M, lhs(Rl)), leastSort(M, lhs(Rl')))
+      and-then
+      $moreGeneral(M, cond(Rl), cond(Rl'),
+                   '@--@[lhs(Rl), rhs(Rl)], '@--@[lhs(Rl'), rhs(Rl')]) .
+
+  eq $moreGeneral(M, T1 = T1' /\ Cond1, T2 = T2' /\ Cond2, T, T')
+    = sameKind(M, leastSort(M, T1), leastSort(M, T2))
+      and-then
+      $moreGeneral(M, Cond1, Cond2,
+                   '@/\@['@--@[T1, T1'], T],
+                   '@/\@['@--@[T2, T2'], T']) .
+  eq $moreGeneral(M, T1 := T1' /\ Cond1, T2 := T2' /\ Cond2, T, T')
+    = sameKind(M, leastSort(M, T1), leastSort(M, T2))
+      and-then
+      $moreGeneral(M, Cond1, Cond2,
+                   '@/\@['@--@[T1, T1'], T],
+                   '@/\@['@--@[T2, T2'], T']) .
+  eq $moreGeneral(M, T1 => T1' /\ Cond1, T2 => T2' /\ Cond2, T, T')
+    = sameKind(M, leastSort(M, T1), leastSort(M, T2))
+      and-then
+      $moreGeneral(M, Cond1, Cond2,
+                   '@/\@['@--@[T1, T1'], T],
+                   '@/\@['@--@[T2, T2'], T']) .
+  eq $moreGeneral(M, T1 : S /\ Cond1, T2 : S /\ Cond2, T, T')
+    = $moreGeneral(M, Cond1, Cond2,
+                   '@/\@['@-@[T1], T],
+                   '@/\@['@-@[T2], T']) .
+
+  eq $moreGeneral(M, nil, nil, T, T') = metaMatch(M, T, T', nil, 0) =/= noMatch .
+  eq $moreGeneral(M, Cond1, Cond2, T, T') = false [owise] .
+
+  ------------------------------------------------------------------------------
+  ---- Input checks, then removeIds; a failed check gives its warning and no
+  ---- module
+  ------------------------------------------------------------------------------
+
+  op removeIdsChecked : Module -> ModuleResult .
+  op removeIdsCheckedIn : Module Module -> ModuleResult .
+  eq removeIdsChecked(M) = removeIdsCheckedIn(M, M) .
+  eq removeIdsCheckedIn(M, M')
+    = if nonValidAttrs(getOps(M), idem)
+      then {nil, warning("The module uses the non-supported attribute idem.")}
+      else if singleVbleInLHSs(getRls(M))
+           then {nil, warning("The module contains rules with single variables in their left-hand sides.")}
+           else if singleVbleInLHSs(getEqs(M))
+                then {nil, warning("The module contains equations with single variables in their left-hand sides.")}
+                else {removeIdsIn(M, M'), nil}
+                fi
+           fi
+      fi .
+
+  ------------------------------------------------------------------------------
+  ---- Transformer entry (module expression ID-REMOVE, no options).
+  ---- Maude calls id-remove with the structured input module, the option tokens, the
+  ---- module expression, views and parameters of the call, and the flattened
+  ---- module, and builds a module from the result {module, messages}. Only
+  ---- the module's own statements are transformed; its imports are
+  ---- transformed with the operator _(_)[_] of MODULE-TRANSFORMER, except
+  ---- BOOL (idrImports): each other import ME becomes ID-REMOVE[ME], so
+  ---- imported modules lose their identities too. An import with bound parameters (LIST{X} in
+  ---- BIN{X :: TRIV}) is rejected by Maude, since the input of a transformer
+  ---- cannot have bound parameters. A theory is transformed as a module.
+  ------------------------------------------------------------------------------
+
+  ---- The imports: each one is transformed with 'ID-REMOVE(nil)[_], except
+  ---- BOOL, which has no identity attributes: if it were transformed, a module
+  ---- including BOOL automatically would get both BOOL and ID-REMOVE[BOOL].
+  op idrImports : ImportList -> ImportList .
+  eq idrImports(I:Import IL)
+    = (if I == (protecting 'BOOL .) or I == (extending 'BOOL .)
+          or I == (including 'BOOL .) or I == (generated-by 'BOOL .)
+       then I else 'ID-REMOVE(nil)[I] fi) idrImports(IL) .
+  eq idrImports(nil) = nil .
+
+  ---- Two operators here return a ModuleResult (id-remove and removeIdsChecked), so
+  ---- the transformer is marked; without the mark Maude cannot choose.
+  op id-remove : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
+    -> ModuleResult [metadata "transformer"] .
+
+  eq id-remove(nil, _, _, _, _, _) = {nil, nil} .
+
+  ceq id-remove(_, OPT, _, _, _, _)
+    = {nil, warning("ID-REMOVE does not take options.")}
+    if OPT =/= nil .
+
+  ceq id-remove(M, nil, _, _, _, FM:Module)
+    = {setImports(M', idrImports(getImports(M))), nil}
+    if M :: SModule or M :: STheory /\ {M', nil} := removeIdsCheckedIn(M, FM) [owise] .
+  ceq id-remove(M, nil, _, _, _, FM:Module)
+    = {nil, Msgs}
+    if M :: SModule or M :: STheory /\ {nil, Msgs} := removeIdsCheckedIn(M, FM) [owise] .
+
+  eq id-remove(_, nil, _, _, _, _) = {nil, warning("ID-REMOVE expects a module or a theory.")} [owise] .
+endfm

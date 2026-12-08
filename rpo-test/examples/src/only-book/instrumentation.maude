@@ -1,0 +1,35 @@
+set include BOOL off .
+---- from the book All About Maude
+---- by the Maude team
+
+fmod INSTRUMENTATION is
+  pr META-LEVEL .
+
+  op instrument : Qid -> Module .
+  op instrument : Module -> Module .
+  op instrument : Module RuleSet -> RuleSet .
+
+  var  M : Module .
+  var  L : Qid .
+  var  AtS : AttrSet .
+  vars T T' : Term .
+  var  Cd : Condition .
+  var  H : Header .
+  vars IL IL' : ImportList .
+  var  SS : SortSet .
+  var  SSDS : SubsortDeclSet .
+  var  OPDS : OpDeclSet .
+  var  MAS : MembAxSet .
+  var  EqS : EquationSet .
+  vars RlS RlS' : RuleSet .
+
+  op getLabel : AttrSet -> Qid .
+  eq getLabel(label(L) AtS) = L .
+
+  op setRls : Module RuleSet -> Module .
+  eq setRls(
+       mod H is IL sorts SS . SSDS OPDS MAS EqS RlS endm, RlS')
+
+
+
+

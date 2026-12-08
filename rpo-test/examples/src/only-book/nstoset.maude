@@ -1,0 +1,2 @@
+set include BOOL off .
+load ../nstoset.maude

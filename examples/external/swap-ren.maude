@@ -1,0 +1,13 @@
+---- No RPO and no polynomial interpretation proves SWAP-REN, but AProVE does:
+----   cd ../../backends
+----   ../poly/.venv/bin/python termination.py ../examples/external/swap-ren.maude SWAP-REN
+---- (MAUDE_LIB is unset by the driver's Maude session.)
+set include BOOL off .
+
+fmod SWAP-REN is
+  sort S .
+  ops n r sw : S -> S .
+  var X : S .
+  eq [ren] : r(n(X)) = n(r(sw(X))) .
+  eq [push] : sw(n(X)) = n(sw(X)) .
+endfm

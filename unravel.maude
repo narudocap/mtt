@@ -1,0 +1,256 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude unravel.maude
+---- UNRAVEL[M]: the conditional equations of M with extra variables, those
+---- whose right side or evaluated condition terms have variables that do not
+---- occur in the left side (bound by matching conditions), are unraveled into
+---- unconditional equations over fresh operators (Marchiori's unraveling, as
+---- in Ohlebusch's "Advanced Topics in Term Rewriting", Ch. 7, and in MTT):
+----     ceq l = r if C1 /\ ... /\ Cn
+---- becomes
+----     eq l = U1(a1, X0)    eq U1(p1, X0) = U2(a2, X1)   ...
+----     eq Un(pn, X(n-1)) = r
+---- where X0 are the variables of l, Xi those of X(i-1) and the pattern of
+---- Ci, and, for each condition:
+----     u := v    ai = v,      pi = u          (match the value of v against u)
+----     u = v     ai = u, v,   pi = Y1, Y2     (fresh variables)
+----     t : s     ai = t,      pi = Y1         (fresh variable)
+---- An equality or membership condition is thus not tested by the unraveled
+---- equations: they rewrite in more cases than M, so their termination
+---- implies that of M (operational termination; Lucas, Marche and Meseguer,
+---- IPL 2005). Each Ui is declared on kinds, from the kinds of its arguments
+---- to that of l, and is named U<n>-<module>. The other equations, and the
+---- nonexec and owise ones, are kept. Labels and metadata are kept on every
+---- equation of a chain; other attributes are dropped.
+---- The result is meant for termination analysis (RPO unravels the flattened
+---- module before searching for an order, POLY too), not for evaluation:
+---- the unraveled equations do not compute what M computes.
+---- Option all: every executable conditional equation (not owise) is
+---- unraveled, also those without extra variables, for termination tools
+---- that do not accept conditions together with other features (AProVE
+---- with AC axioms).
+---- Usage: make N is UNRAVEL[M] endm      make N is UNRAVEL[M](all) endm
+---- Imports are transformed (UNRAVEL[ME]), except BOOL, as in ID-REMOVE.
+---- Documentation: the MTT 2.0 report (mtt-docs, latex/), Section "Matching
+---- conditions: unraveling".
+
+fmod UNRAVEL-CORE is
+  pr EXTENDED-META-LEVEL .
+  pr CONVERSION .
+
+  sort UnravelResult .
+  op {_,_,_} : EquationSet OpDeclSet Nat -> UnravelResult [ctor] .
+
+  var  M : Module .
+  vars T T' L R : Term .
+  vars TL TL' Xs : TermList .
+  var  Cd : Condition .
+  var  AtS : AttrSet .
+  var  EqS : EquationSet .
+  var  E : Equation .
+  vars N N' : Nat .
+  var  S : String .
+  var  K : Type .
+
+  ---- The variables of a term list, in order of first occurrence and without
+  ---- repetitions, after those of the accumulator.
+  op uVars : TermList TermList -> TermList .
+  eq uVars(empty, TL) = TL .
+  eq uVars((V:Variable, TL'), TL) = uVars(TL', if uIn(V, TL) then TL else (TL, V) fi) .
+  eq uVars((_:Constant, TL'), TL) = uVars(TL', TL) .
+  eq uVars((_:Qid[NTL:NeTermList], TL'), TL) = uVars((NTL, TL'), TL) .
+
+  op uIn : Term TermList -> Bool .
+  eq uIn(T, (_, T, _)) = true .
+  eq uIn(_, _) = false [owise] .
+
+  op uSub : TermList TermList -> Bool .
+  eq uSub(empty, _) = true .
+  eq uSub((T, TL), TL') = uIn(T, TL') and uSub(TL, TL') .
+
+  ---- The terms of a condition that are evaluated: both sides of u = v, the
+  ---- v of u := v, the t of t : s.
+  op uEval : Condition -> TermList .
+  eq uEval(nil) = empty .
+  eq uEval((T = T') /\ Cd) = T, T', uEval(Cd) .
+  eq uEval((_ := T') /\ Cd) = T', uEval(Cd) .
+  eq uEval((T : _) /\ Cd) = T, uEval(Cd) .
+  eq uEval(_ /\ Cd) = uEval(Cd) [owise] .
+
+  ---- Whether an equation is unraveled: an executable conditional equation,
+  ---- not owise, with extra variables.
+  op uExtra : Equation -> Bool .
+  eq uExtra(ceq L = R if Cd [AtS] .)
+    = not (uFlag(AtS) or-else uSub(uVars((R, uEval(Cd)), empty), uVars(L, empty))) .
+  eq uExtra(_) = false [owise] .
+
+  op uFlag : AttrSet -> Bool .
+  eq uFlag(nonexec _) = true .
+  eq uFlag(owise _) = true .
+  eq uFlag(_) = false [owise] .
+
+  ---- The attributes kept on the equations of a chain.
+  op uAts : AttrSet -> AttrSet .
+  eq uAts(label(Q:Qid) AtS) = label(Q) uAts(AtS) .
+  eq uAts(metadata(St:String) AtS) = metadata(St) uAts(AtS) .
+  eq uAts(_) = none [owise] .
+
+  ---- Kinds, in the flattened module.
+  op uKind : Module Term ~> Type .
+  eq uKind(M, T) = getKind(M, leastSort(M, T)) .
+
+  op uKinds : Module TermList ~> TypeList .
+  eq uKinds(_, empty) = nil .
+  eq uKinds(M, (T, TL)) = uKind(M, T) uKinds(M, TL) .
+
+  ---- Fresh names: the operator U<n>-<module> and its variables.
+  op uName : String Nat -> Qid .
+  eq uName(S, N) = qid("U" + string(N, 10) + S) .
+
+  ---- A name made of letters, digits and dashes: a module passed to a
+  ---- transformer may have quotes in its name, and a module expression
+  ---- (MB2OS[M]) brackets, which in an operator name would be read as
+  ---- mixfix syntax.
+  op uSafe : String -> String .
+  eq uSafe("") = "" .
+  eq uSafe(S) = uSafeChar(substr(S, 0, 1)) + uSafe(substr(S, 1, length(S))) [owise] .
+  op uSafeChar : String -> String .
+  eq uSafeChar(S)
+    = if (S >= "a" and S <= "z") or (S >= "A" and S <= "Z") or (S >= "0" and S <= "9") then S
+      else if S == "\"" or S == "`" then "" else "-" fi fi .
+
+  ---- A module passed to a transformer may have a name with quotes.
+  op uNoQuotes : String -> String .
+  eq uNoQuotes(S)
+    = if find(S, "\"", 0) == notFound then S
+      else substr(S, 0, find(S, "\"", 0)) + uNoQuotes(substr(S, s find(S, "\"", 0), length(S))) fi .
+
+  op uVar : Nat Nat Type -> Variable .
+  eq uVar(N, N', K) = qid("UY" + string(N, 10) + "x" + string(N', 10) + ":" + string(K)) .
+
+  ---- The chain of one equation: M the flattened module, S the suffix of
+  ---- the names, N the next index, the current left side, K the kind of l,
+  ---- Xs the variables bound so far, the conditions left, r and the
+  ---- attributes.
+  op uChain : Module String Nat Term Type TermList Condition Term AttrSet ~> UnravelResult .
+  eq uChain(_, _, N, L, _, _, nil, R, AtS) = {(eq L = R [AtS] .), none, N} .
+  ceq uChain(M, S, N, L, K, Xs, (T := T') /\ Cd, R, AtS)
+    = {(eq L = Q:Qid[T', Xs] [AtS] .) EqS, (op Q : uKind(M, T') uKinds(M, Xs) -> K [none] .) ODS:OpDeclSet, N'}
+    if Q := uName(S, N)
+    /\ {EqS, ODS, N'} := uChain(M, S, s N, Q[T, Xs], K, uVars(T, Xs), Cd, R, AtS) .
+  ceq uChain(M, S, N, L, K, Xs, (T = T') /\ Cd, R, AtS)
+    = {(eq L = Q:Qid[T, T', Xs] [AtS] .) EqS, (op Q : K1:Type K2:Type uKinds(M, Xs) -> K [none] .) ODS:OpDeclSet, N'}
+    if Q := uName(S, N) /\ K1 := uKind(M, T) /\ K2 := uKind(M, T')
+    /\ {EqS, ODS, N'} := uChain(M, S, s N, Q[uVar(N, 1, K1), uVar(N, 2, K2), Xs],
+                                          K, Xs, Cd, R, AtS) .
+  ceq uChain(M, S, N, L, K, Xs, (T : _) /\ Cd, R, AtS)
+    = {(eq L = Q:Qid[T, Xs] [AtS] .) EqS, (op Q : K1:Type uKinds(M, Xs) -> K [none] .) ODS:OpDeclSet, N'}
+    if Q := uName(S, N) /\ K1 := uKind(M, T)
+    /\ {EqS, ODS, N'} := uChain(M, S, s N, Q[uVar(N, 1, K1), Xs], K, Xs, Cd, R, AtS) .
+
+  ---- The equations of a set, unraveled where needed, with the operators
+  ---- declared, numbered from N.
+  ---- Whether an equation is unraveled: with extra variables or, with the
+  ---- option all, any executable conditional equation that is not owise.
+  op uSel : Equation Bool -> Bool .
+  eq uSel(E, false) = uExtra(E) .
+  eq uSel(ceq L = R if Cd [AtS] ., true) = not uFlag(AtS) .
+  eq uSel(_, true) = false [owise] .
+
+  op uEqs : Module String Nat EquationSet ~> UnravelResult .
+  eq uEqs(M, S, N, EqS) = uEqs(M, S, N, EqS, false) .
+
+  op uEqs : Module String Nat EquationSet Bool ~> UnravelResult .
+  eq uEqs(_, _, N, none, _) = {none, none, N} .
+  ceq uEqs(M, S, N, (ceq L = R if Cd [AtS] .) EqS, B:Bool)
+    = {EqS1:EquationSet EqS2:EquationSet, ODS1:OpDeclSet ODS2:OpDeclSet, N2:Nat}
+    if uSel(ceq L = R if Cd [AtS] ., B)
+    /\ {EqS1, ODS1, N1:Nat} := uChain(M, S, N, L, uKind(M, L), uVars(L, empty), Cd, R, uAts(AtS))
+    /\ {EqS2, ODS2, N2} := uEqs(M, S, N1, EqS, B) .
+  ceq uEqs(M, S, N, E EqS, B:Bool) = {E EqS2:EquationSet, ODS2:OpDeclSet, N2:Nat}
+    if not uSel(E, B) /\ {EqS2, ODS2, N2} := uEqs(M, S, N, EqS, B) .
+
+  ---- Module setters (fmod, mod, fth, th).
+  op uSetOps : Module OpDeclSet -> Module .
+  eq uSetOps(fmod H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet _ MAS:MembAxSet EqS endfm, ODS':OpDeclSet)
+    = fmod H is IL sorts SS . SSDS ODS' MAS EqS endfm .
+  eq uSetOps(mod H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet _ MAS:MembAxSet EqS RlS:RuleSet endm, ODS':OpDeclSet)
+    = mod H is IL sorts SS . SSDS ODS' MAS EqS RlS endm .
+  eq uSetOps(fth H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet _ MAS:MembAxSet EqS endfth, ODS':OpDeclSet)
+    = fth H is IL sorts SS . SSDS ODS' MAS EqS endfth .
+  eq uSetOps(th H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet _ MAS:MembAxSet EqS RlS:RuleSet endth, ODS':OpDeclSet)
+    = th H is IL sorts SS . SSDS ODS' MAS EqS RlS endth .
+
+  op uSetEqs : Module EquationSet -> Module .
+  eq uSetEqs(fmod H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet _ endfm, EqS)
+    = fmod H is IL sorts SS . SSDS ODS MAS EqS endfm .
+  eq uSetEqs(mod H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet _ RlS:RuleSet endm, EqS)
+    = mod H is IL sorts SS . SSDS ODS MAS EqS RlS endm .
+  eq uSetEqs(fth H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet _ endfth, EqS)
+    = fth H is IL sorts SS . SSDS ODS MAS EqS endfth .
+  eq uSetEqs(th H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet _ RlS:RuleSet endth, EqS)
+    = th H is IL sorts SS . SSDS ODS MAS EqS RlS endth .
+
+  op uSetImports : Module ImportList -> Module .
+  eq uSetImports(fmod H:Header is _ sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet EqS endfm, IL:ImportList)
+    = fmod H is IL sorts SS . SSDS ODS MAS EqS endfm .
+  eq uSetImports(mod H:Header is _ sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet EqS RlS:RuleSet endm, IL:ImportList)
+    = mod H is IL sorts SS . SSDS ODS MAS EqS RlS endm .
+  eq uSetImports(fth H:Header is _ sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet EqS endfth, IL:ImportList)
+    = fth H is IL sorts SS . SSDS ODS MAS EqS endfth .
+  eq uSetImports(th H:Header is _ sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet EqS RlS:RuleSet endth, IL:ImportList)
+    = th H is IL sorts SS . SSDS ODS MAS EqS RlS endth .
+
+  ---- The module M with its own equations unraveled, FM its flattened module
+  ---- (for the kinds); and a flattened module unraveled.
+  op unravelIn : Module Module ~> Module .
+  eq unravelIn(M, FM:Module) = unravelIn(M, FM, false) .
+
+  op unravelIn : Module Module Bool ~> Module .
+  ceq unravelIn(M, FM:Module, B:Bool) = uSetOps(uSetEqs(M, EqS), getOps(M) ODS:OpDeclSet)
+    if {EqS, ODS, _} := uEqs(FM, "-" + uSafe(string(getName(M))), 1, getEqs(M), B) .
+
+  ---- Every executable conditional equation unraveled (option all).
+  op unravelFlatAll : Module ~> Module .
+  eq unravelFlatAll(M) = unravelIn(M, M, true) .
+
+  op unravelFlat : Module ~> Module .
+  eq unravelFlat(M) = unravelIn(M, M) .
+
+  ---- How many equations of M are unraveled.
+  op unravelCount : Module -> Nat .
+  eq unravelCount(M) = uCount(getEqs(M)) .
+
+  op uCount : EquationSet -> Nat .
+  eq uCount(none) = 0 .
+  eq uCount(E EqS) = (if uExtra(E) then 1 else 0 fi) + uCount(EqS) .
+endfm
+
+fmod UNRAVEL is
+  pr UNRAVEL-CORE .
+  inc MODULE-TRANSFORMER .
+
+  var  M : Module .
+  var  FM : Module .
+  var  I : Import .
+  var  IL : ImportList .
+
+  ---- The imports: each one is transformed with 'UNRAVEL(nil)[_], except
+  ---- BOOL, which has no conditional equations: if it were transformed, a
+  ---- module including BOOL automatically would get both BOOL and
+  ---- UNRAVEL[BOOL].
+  op unravelImports : ImportList QidList -> ImportList .
+  eq unravelImports(I IL, OPT:QidList)
+    = (if I == (protecting 'BOOL .) or I == (extending 'BOOL .)
+          or I == (including 'BOOL .) or I == (generated-by 'BOOL .)
+       then I else 'UNRAVEL(OPT:QidList)[I] fi) unravelImports(IL, OPT:QidList) .
+  eq unravelImports(nil, _) = nil .
+
+  op unravel : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
+    -> ModuleResult .
+  ceq unravel(M, nil, _, _, _, FM)
+    = {uSetImports(M':Module, unravelImports(getImports(M), nil)), nil}
+    if M' := unravelIn(M, FM, false) .
+  ceq unravel(M, 'all, _, _, _, FM)
+    = {uSetImports(M':Module, unravelImports(getImports(M), 'all)), nil}
+    if M' := unravelIn(M, FM, true) .
+  eq unravel(_, _, _, _, _, _) = {nil, warning("UNRAVEL expects one module, and no option or the option all.")} [owise] .
+endfm

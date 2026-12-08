@@ -1,0 +1,127 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude id-remove-test/id-remove-set-test.maude
+---- ID-REMOVE on SET{Nat}, from id-remove-test/id-remove-test.maude.
+load ../id-remove.maude
+load ac-nat-set.maude
+
+fmod IDR-CHECKS is
+  inc META-LEVEL .
+
+  var M : Module .
+  vars ODS : OpDeclSet .
+  vars EqS EqS' : EquationSet .
+  var  AtS : AttrSet .
+  vars TpL : TypeList .
+  var  Tp : Type .
+  vars F : Qid .
+  vars T T0 T1 : Term .
+  var  Ty : Type .
+  var  V : Variable .
+
+  op hasIdAttr : OpDeclSet -> Bool .
+  eq hasIdAttr(op _ : _ -> _ [id(_) _] . _) = true .
+  eq hasIdAttr(op _ : _ -> _ [left-id(_) _] . _) = true .
+  eq hasIdAttr(op _ : _ -> _ [right-id(_) _] . _) = true .
+  eq hasIdAttr(_) = false [owise] .
+
+  op opsNoId : Module -> Bool .
+  eq opsNoId(M) = not hasIdAttr(getOps(M)) .
+
+  ---- AU: left and right unit equations after id-remove
+  op hasAuLeftUnit : Module -> Bool .
+  ceq hasAuLeftUnit(M)
+    = true
+    if EqS := getEqs(M)
+   /\ (eq '__['e.S, 'X:`[S`]] = 'X:`[S`] [variant] .) EqS' := EqS .
+  eq hasAuLeftUnit(M) = false [owise] .
+
+  op hasAuRightUnit : Module -> Bool .
+  ceq hasAuRightUnit(M)
+    = true
+    if EqS := getEqs(M)
+   /\ (eq '__['X:`[S`], 'e.S] = 'X:`[S`] [variant] .) EqS' := EqS .
+  eq hasAuRightUnit(M) = false [owise] .
+
+  op hasAuIdEqs : Module -> Bool .
+  eq hasAuIdEqs(M) = hasAuLeftUnit(M) and hasAuRightUnit(M) .
+
+  ---- ACU: single (comm) unit equation
+  op hasAcuUnit : Module -> Bool .
+  ceq hasAcuUnit(M)
+    = true
+    if EqS := getEqs(M)
+   /\ (eq '__['e.S, 'X:`[S`]] = 'X:`[S`] [variant] .) EqS' := EqS .
+  eq hasAcuUnit(M) = false [owise] .
+
+  ---- Variant expansion: most general form h(X)=a (binary form is subsumed)
+  op hasHUnitVariant : Module -> Bool .
+  ceq hasHUnitVariant(M)
+    = true
+    if EqS := getEqs(M)
+   /\ (eq 'h[V] = 'a.S [none] .) EqS' := EqS .
+  eq hasHUnitVariant(M) = false [owise] .
+
+  ---- Behavioral helpers (Bool for the test harness)
+  op rewritesTo : Module Term Term -> Bool .
+  ceq rewritesTo(M, T0, T1)
+    = true
+    if {T1, Ty} := metaRewrite(M, T0, unbounded) .
+  eq rewritesTo(M, T0, T1) = false [owise] .
+
+  op reachable : Module Term Term -> Bool .
+  eq reachable(M, T0, T1)
+    = metaSearch(M, T0, T1, nil, '*, unbounded, 0) =/= failure .
+endfm
+
+
+red in ACU-NAT-SET : (2, 3, 3) == (2, 3) .
+red in AC-NAT-SET : (2, 3, empty, 3) == (empty, 2, 3) .
+red in ACU-NAT-SET : (2, 3, empty, 4) == (2, 3, 4) .
+red in AC-NAT-SET : (2, 3, empty, 4) == (2, 3, 4) .
+
+---- Metamodule checks (generic Module -> Bool)
+---- pr AC-NAT-SET so upTerm((2, 3)) / upTerm((3, 3, 2, empty)) parse (and empty
+---- is not an id attribute, so it is not erased before upTerm).
+fmod IDR-SET-CHECKS is
+  inc IDR-CHECKS .
+  pr AC-NAT-SET .
+
+  var M : Module .
+  vars EqS EqS' : EquationSet .
+  var V : Variable .
+
+  op hasSetIdem : Module -> Bool .
+  ceq hasSetIdem(M)
+    = true
+    if EqS := getEqs(M)
+   /\ (eq '_`,_[V, V] = V [none] .) EqS' := EqS .
+  eq hasSetIdem(M) = false [owise] .
+
+  op hasSetUnit : Module -> Bool .
+  ceq hasSetUnit(M)
+    = true
+    if EqS := getEqs(M)
+   /\ (eq '_`,_['empty.Set`{Nat`}, V] = V [variant] .) EqS' := EqS .
+  eq hasSetUnit(M) = false [owise] .
+endfm
+
+red in IDR-SET-CHECKS : hasSetIdem(upModule('ACU-NAT-SET, true)) == true .
+red in IDR-SET-CHECKS : hasSetIdem(upModule('AC-NAT-SET, true)) == true .
+red in IDR-SET-CHECKS : hasSetUnit(upModule('AC-NAT-SET, true)) == true .
+red in IDR-SET-CHECKS : opsNoId(upModule('AC-NAT-SET, true)) == true .
+red in IDR-SET-CHECKS : opsNoId(upModule('FOO-SET-NOID, true)) == true .
+
+---- Rule 2, empty, 3 => 5 applies to 2, 3 before and after (identity at matching)
+red in IDR-SET-CHECKS
+  : rewritesTo(upModule('FOO-SET, true), upTerm((2, 3)), upTerm(5)) == true .
+red in IDR-SET-CHECKS
+  : rewritesTo(upModule('FOO-SET-NOID, true), upTerm((2, 3)), upTerm(5)) == true .
+
+---- Search on 3, 3, 2, empty: idempotence and the unit simplify it to 2, 3
+---- first (SET{Nat} keeps its equations in ID-REMOVE[FOO-SET], through its
+---- import ID-REMOVE[SET{Nat}]), so 5 is reachable, and 5, 3 is not, before
+---- and after.
+red in IDR-SET-CHECKS : reachable(upModule('FOO-SET, true), upTerm((3, 3, 2, empty)), upTerm(5)) == true .
+red in IDR-SET-CHECKS : reachable(upModule('FOO-SET-NOID, true), upTerm((3, 3, 2, empty)), upTerm(5)) == true .
+red in IDR-SET-CHECKS : reachable(upModule('FOO-SET, true), upTerm((3, 3, 2, empty)), upTerm((5, 3))) == false .
+red in IDR-SET-CHECKS : reachable(upModule('FOO-SET-NOID, true), upTerm((3, 3, 2, empty)), upTerm((5, 3))) == false .
+quit

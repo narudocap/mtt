@@ -1,0 +1,391 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude os2u.maude
+---- OS2U[M]: from an order-sorted functional module to an unsorted one, by
+---- Olveczky and Lysne's transformation ("Order-sorted termination: the
+---- unsorted way", ALP 1996), as adapted by Lucas and Meseguer (WRLA 2008)
+---- and implemented in MTT (MTT-transformations.1.5l.maude, CS-OSTRS->CS-TRS):
+---- if the equations of OS2U[M] terminate, those of M do.
+----
+---- The sorts of the arguments are moved into the names of the operators:
+----   - one sort U;
+----   - an operator f : S1 ... Sn -> S becomes one operator f-S1'-...-Sn' :
+----     U ... U -> U for each list of sorts Si' <= Si (a kind stands for all
+----     the sorts of the kind and itself); a constant keeps its name;
+----   - a term f(t1, ..., tn) becomes f-S1-...-Sn(t1', ..., tn'), with Si
+----     the least sort of ti: its floor;
+----   - each equation becomes its specializations: for each choice of a
+----     sort S' <= S for each variable X:S, its floor with X:S';
+----   - and the coercions f-...-Si-...(..., g-w(Y1, ..., Yk), ...) =
+----     f-...-S'-...(..., g-w(Y1, ..., Yk), ...), for each label g-w whose
+----     least sort S' is below Si: a term whose argument rewrites to a term
+----     of a smaller sort changes its label, and matches the specializations
+----     for that sort.
+---- The unsorted equations rewrite at least as often as those of M (a
+---- label can only go down, and every specialization of a sort is there),
+---- so their termination implies that of M.
+---- Two departures from MTT, both keeping it sound:
+----   - an operator with axioms (assoc, comm, id) is not specialized: it
+----     becomes one operator f-K for its kind K, with its axioms (the
+----     specializations f-S1-S2 with S1 =/= S2 could not be commutative);
+----     its arguments are not told apart by sort, which loses precision only;
+----   - the coercions are guarded by the top symbol of the argument, and go
+----     from every label, not only from the declared one (MTT's,
+----     f-...-Si-...(X1, ..., Xn) = f-...-Si'-...(X1, ..., Xn), relabel
+----     whatever the argument is, apply the equations for Si' to arguments
+----     that never had that sort, and add loops: on Nipkow's QUICKSORT,
+----     AProVE found one);
+----   - the variables of a specialization are renamed after their original
+----     sort, so that two variables with the same name and different sorts
+----     do not become one.
+---- M must have neither memberships (apply MB2OS first) nor identity
+---- attributes (apply ID-REMOVE first): without the sorts, a variable of a
+---- sort that excludes the identity element can match it, and an equation
+---- such as s(N) + Z = s(N + Z), with Z : NzNat and 0 the identity of _+_,
+---- applies to s(N) itself, with Z = 0, and loops. Operators with a
+---- special attribute and arguments (built-ins) lose their built-in
+---- evaluation; a warning is given. The result is flat (no imports); rules
+---- are dropped. No options.
+---- Usage: make N is OS2U[M] endm
+---- Documentation: the MTT 2.0 report (mtt-docs, latex/), Section "From Maude
+---- modules to termination tools".
+
+fmod OS2U is
+  pr EXTENDED-META-LEVEL .
+  pr CONVERSION .
+  inc MODULE-TRANSFORMER .
+
+  sort TLSet .
+  op tl : TypeList -> TLSet [ctor] .
+  op noTL : -> TLSet [ctor] .
+  op _;;_ : TLSet TLSet -> TLSet [ctor assoc comm id: noTL] .
+
+  ---- A specialization: each variable with its new sort.
+  sort Spec SpecSet .
+  subsort Spec < SpecSet .
+  op _|->_ : Variable Type -> Spec [ctor] .
+  op noSpec : -> Spec [ctor] .
+  op _&_ : Spec Spec -> Spec [ctor assoc comm id: noSpec] .
+  op noSpecs : -> SpecSet [ctor] .
+  op _;;;_ : SpecSet SpecSet -> SpecSet [ctor assoc comm id: noSpecs] .
+
+  var  M : Module .
+  vars S S' S'' : Sort .
+  vars SS SS' : SortSet .
+  var  K : Kind .
+  vars Tp Tp' : Type .
+  vars TpL TpL' : TypeList .
+  var  F : Qid .
+  vars V V' : Variable .
+  var  C : Constant .
+  vars T T' : Term .
+  var  TL : TermList .
+  var  NTL : NeTermList .
+  var  Cd : Condition .
+  var  AtS : AttrSet .
+  var  ODS : OpDeclSet .
+  var  EqS : EquationSet .
+  var  X : TLSet .
+  var  N : Nat .
+  var  St : String .
+  var  QS : QidSet .
+  vars SP SP' : Spec .
+  var  SPS : SpecSet .
+
+  ---- Names: kinds written without backquotes, commas as dashes.
+  op clean : String -> String .
+  eq clean(St)
+    = if find(St, "`", 0) == notFound then St
+      else substr(St, 0, find(St, "`", 0))
+           + cleanChar(substr(St, s find(St, "`", 0), 1))
+           + clean(substr(St, s s find(St, "`", 0), length(St))) fi .
+  op cleanChar : String -> String .
+  eq cleanChar(",") = "-" .
+  eq cleanChar("[") = "K-" .
+  eq cleanChar(_) = "" [owise] .
+
+  op tpName : Type -> String .
+  eq tpName(Tp) = clean(string(Tp)) .
+
+  op lab : Qid TypeList -> Qid .
+  eq lab(F, Tp TpL) = lab(qid(string(F) + "-" + tpName(Tp)), TpL) .
+  eq lab(F, nil) = F .
+
+  ---- The types below a type: the sorts below a sort; the sorts of a kind
+  ---- and the kind.
+  op lower : Module Type -> QidSet .
+  eq lower(M, Tp) = lowerIn(M, Tp, getSorts(M)) ; (if Tp :: Kind then Tp else none fi) .
+  op lowerIn : Module Type SortSet -> SortSet .
+  eq lowerIn(M, Tp, S ; SS)
+    = (if (Tp :: Sort and-then sortLeq(M, S, Tp)) or-else (Tp :: Kind and-then sameKind(M, S, Tp))
+       then S else none fi) ; lowerIn(M, Tp, SS) .
+  eq lowerIn(_, _, none) = none .
+
+  ---- The sorts immediately below a sort.
+  op below1 : Module Sort -> SortSet .
+  eq below1(M, S) = below1In(M, S, lower(M, S), lower(M, S)) .
+  op below1In : Module Sort QidSet QidSet -> SortSet .
+  eq below1In(M, S, S' ; SS, SS')
+    = (if S' =/= S and-then not between(M, S', S, SS') then S' else none fi) ; below1In(M, S, SS, SS') .
+  eq below1In(_, _, none, _) = none .
+  op between : Module Sort Sort QidSet -> Bool .
+  eq between(M, S', S, S'' ; SS)
+    = (S'' =/= S' and S'' =/= S and-then sortLeq(M, S', S'') and-then sortLeq(M, S'', S))
+      or between(M, S', S, SS) .
+  eq between(_, _, _, none) = false .
+
+  ---- All the lists of types below a list of types.
+  op combos : Module TypeList -> TLSet .
+  eq combos(M, Tp TpL) = prefix(lower(M, Tp), combos(M, TpL)) .
+  eq combos(_, nil) = tl(nil) .
+  op prefix : QidSet TLSet -> TLSet .
+  eq prefix(Tp' ; QS, X) = prefixOne(Tp', X) ;; prefix(QS, X) .
+  eq prefix(none, _) = noTL .
+  op prefixOne : Type TLSet -> TLSet .
+  eq prefixOne(Tp, tl(TpL) ;; X) = tl(Tp TpL) ;; prefixOne(Tp, X) .
+  eq prefixOne(_, noTL) = noTL .
+
+  ---- Operators with axioms: those are not specialized.
+  op axOp : Module Qid TypeList -> Bool .
+  eq axOp(M, F, TpL) = axIn(getOps(M), F, size(TpL)) .
+  op size : TypeList -> Nat .
+  eq size(Tp TpL) = s size(TpL) .
+  eq size((nil).TypeList) = 0 .
+  op axIn : OpDeclSet Qid Nat -> Bool .
+  eq axIn((op F : TpL -> _ [AtS] .) ODS, F, N)
+    = (size(TpL) == 2 and N >= 2 and-then axAts(AtS)) or axIn(ODS, F, N) .
+  eq axIn(_, _, _) = false [owise] .
+  op axAts : AttrSet -> Bool .
+  eq axAts(assoc _) = true .
+  eq axAts(comm _) = true .
+  eq axAts(id(_) _) = true .
+  eq axAts(left-id(_) _) = true .
+  eq axAts(right-id(_) _) = true .
+  eq axAts(idem _) = true .
+  eq axAts(_) = false [owise] .
+
+  op axLab : Module Qid Type -> Qid .
+  eq axLab(M, F, Tp) = qid(string(F) + "-" + tpName(getKind(M, Tp))) .
+
+  ---- The floor of a term.
+  op floor : Module Term -> Term .
+  op floors : Module TermList -> TermList .
+  eq floor(M, V) = qid(string(getName(V)) + ":U") .
+  eq floor(M, C) = qid(string(getName(C)) + ".U") .
+  eq floor(M, F[NTL])
+    = (if axOp(M, F, leastSorts(M, NTL)) then axLab(M, F, leastSort(M, F[NTL]))
+       else lab(F, leastSorts(M, NTL)) fi)[floors(M, NTL)] .
+  eq floors(M, (T, TL)) = floor(M, T), floors(M, TL) .
+  eq floors(_, empty) = empty .
+
+  op leastSorts : Module TermList -> TypeList .
+  eq leastSorts(M, (T, TL)) = leastSort(M, T) leastSorts(M, TL) .
+  eq leastSorts(_, empty) = nil .
+
+  op floorCond : Module Condition -> Condition .
+  eq floorCond(M, (T = T') /\ Cd) = (floor(M, T) = floor(M, T')) /\ floorCond(M, Cd) .
+  eq floorCond(M, (T := T') /\ Cd) = (floor(M, T) := floor(M, T')) /\ floorCond(M, Cd) .
+  eq floorCond(_, nil) = nil .
+
+  ---- The variables of an equation, and its specializations.
+  op varsOf : TermList QidSet -> QidSet .
+  eq varsOf((V, TL), QS) = varsOf(TL, V ; QS) .
+  eq varsOf((C, TL), QS) = varsOf(TL, QS) .
+  eq varsOf((F[NTL], TL), QS) = varsOf((NTL, TL), QS) .
+  eq varsOf(empty, QS) = QS .
+  op condTerms : Condition -> TermList .
+  eq condTerms((T = T') /\ Cd) = T, T', condTerms(Cd) .
+  eq condTerms((T := T') /\ Cd) = T, T', condTerms(Cd) .
+  eq condTerms(_ /\ Cd) = condTerms(Cd) [owise] .
+  eq condTerms(nil) = empty .
+
+  op specs : Module QidSet -> SpecSet .
+  eq specs(M, V ; QS) = specsAdd(V, lower(M, getType(V)), specs(M, QS)) .
+  eq specs(_, none) = noSpec .
+  op specsAdd : Variable QidSet SpecSet -> SpecSet .
+  eq specsAdd(V, Tp' ; QS, SPS) = specsOne(V |-> Tp', SPS) ;;; specsAdd(V, QS, SPS) .
+  eq specsAdd(_, none, _) = noSpecs .
+  op specsOne : Spec SpecSet -> SpecSet .
+  eq specsOne(SP, SP' ;;; SPS) = (SP & SP') ;;; specsOne(SP, SPS) .
+  eq specsOne(_, noSpecs) = noSpecs .
+
+  ---- Applying a specialization: X:S becomes X-S:S'.
+  op inst : Term Spec -> Term .
+  op insts : TermList Spec -> TermList .
+  eq inst(V, (V |-> Tp) & SP)
+    = qid(string(getName(V)) + "-" + tpName(getType(V)) + ":" + string(Tp)) .
+  eq inst(V, SP) = V [owise] .
+  eq inst(C, SP) = C .
+  eq inst(F[NTL], SP) = F[insts(NTL, SP)] .
+  eq insts((T, TL), SP) = inst(T, SP), insts(TL, SP) .
+  eq insts(empty, _) = empty .
+  op instCond : Condition Spec -> Condition .
+  eq instCond((T = T') /\ Cd, SP) = (inst(T, SP) = inst(T', SP)) /\ instCond(Cd, SP) .
+  eq instCond((T := T') /\ Cd, SP) = (inst(T, SP) := inst(T', SP)) /\ instCond(Cd, SP) .
+  eq instCond(nil, _) = nil .
+
+  op uEqs : Module EquationSet -> EquationSet .
+  eq uEqs(M, (eq T = T' [AtS] .) EqS)
+    = uEqSpecs(M, T, T', nil, keepAts(AtS), specs(M, varsOf((T, T'), none))) uEqs(M, EqS) .
+  eq uEqs(M, (ceq T = T' if Cd [AtS] .) EqS)
+    = uEqSpecs(M, T, T', Cd, keepAts(AtS), specs(M, varsOf((T, T', condTerms(Cd)), none)))
+      uEqs(M, EqS) .
+  eq uEqs(_, none) = none .
+
+  op uEqSpecs : Module Term Term Condition AttrSet SpecSet -> EquationSet .
+  eq uEqSpecs(M, T, T', Cd, AtS, SP ;;; SPS)
+    = uEq(floor(M, inst(T, SP)), floor(M, inst(T', SP)), floorCond(M, instCond(Cd, SP)), AtS)
+      uEqSpecs(M, T, T', Cd, AtS, SPS) .
+  eq uEqSpecs(_, _, _, _, _, noSpecs) = none .
+
+  op uEq : Term Term Condition AttrSet -> Equation .
+  eq uEq(T, T', nil, AtS) = (eq T = T' [AtS] .) .
+  eq uEq(T, T', Cd, AtS) = (ceq T = T' if Cd [AtS] .) [owise] .
+
+  ---- The attributes kept: labels, owise, nonexec, metadata.
+  op keepAts : AttrSet -> AttrSet .
+  eq keepAts(label(Q:Qid) AtS) = label(Q:Qid) keepAts(AtS) .
+  eq keepAts(owise AtS) = owise keepAts(AtS) .
+  eq keepAts(nonexec AtS) = nonexec keepAts(AtS) .
+  eq keepAts(metadata(St) AtS) = metadata(St) keepAts(AtS) .
+  eq keepAts(_) = none [owise] .
+
+  ---- The operators: the specializations of each operator, and its
+  ---- coercions; an operator with axioms, once per kind.
+  op uOps : Module OpDeclSet -> OpDeclSet .
+  eq uOps(M, (op F : TpL -> Tp [AtS] .) ODS)
+    = (if TpL == nil then (op F : nil -> 'U [opAts(M, AtS)] .)
+       else if axAts(AtS) then (op axLab(M, F, Tp) : us(TpL) -> 'U [opAts(M, AtS)] .)
+       else uSpecOps(F, combos(M, TpL), opAts(M, AtS)) fi fi)
+      uOps(M, ODS) .
+  eq uOps(_, none) = none .
+
+  op us : TypeList -> TypeList .
+  eq us(Tp TpL) = 'U us(TpL) .
+  eq us(nil) = nil .
+
+  op uSpecOps : Qid TLSet AttrSet -> OpDeclSet .
+  eq uSpecOps(F, tl(TpL) ;; X, AtS) = (op lab(F, TpL) : us(TpL) -> 'U [AtS] .) uSpecOps(F, X, AtS) .
+  eq uSpecOps(_, noTL, _) = none .
+
+  ---- Attributes of the new operators: the axioms (the identity as a
+  ---- floor); the others go: the overloads of an operator become one
+  ---- operator, whose declarations must agree (ctor on some of them only
+  ---- would make the module bad), and strategies do not matter for
+  ---- termination (termination of rewriting implies it under any strategy).
+  op opAts : Module AttrSet -> AttrSet .
+  eq opAts(M, id(T) AtS) = id(floor(M, T)) opAts(M, AtS) .
+  eq opAts(M, left-id(T) AtS) = left-id(floor(M, T)) opAts(M, AtS) .
+  eq opAts(M, right-id(T) AtS) = right-id(floor(M, T)) opAts(M, AtS) .
+  eq opAts(M, assoc AtS) = assoc opAts(M, AtS) .
+  eq opAts(M, comm AtS) = comm opAts(M, AtS) .
+  eq opAts(M, idem AtS) = idem opAts(M, AtS) .
+  eq opAts(_, _) = none [owise] .
+
+  ---- The coercions, guarded by the top symbol of the argument: for each
+  ---- label f-...-Si-... and each argument pattern g-w(Y1, ..., Yk) (or a
+  ---- constant) whose least sort S' is below Si,
+  ----   f-...-Si-...(X1, ..., g-w(Y1, ..., Yk), ..., Xn)
+  ----     = f-...-S'-...(X1, ..., g-w(Y1, ..., Yk), ..., Xn) :
+  ---- the label goes down when, and only when, the argument has become a
+  ---- term of a smaller sort. (Unguarded coercions, f-...-Si-...(X1, ...,
+  ---- Xn) = f-...-S'-...(X1, ..., Xn), as in MTT, apply the equations
+  ---- specialized for S' to arguments that never had sort S', and add
+  ---- loops that M does not have.)
+  sort Child ChildSet .
+  subsort Child < ChildSet .
+  op child : Term Type -> Child [ctor] .
+  op noChild : -> ChildSet [ctor] .
+  op _&&_ : ChildSet ChildSet -> ChildSet [ctor assoc comm id: noChild] .
+  var  CH : ChildSet .
+
+  ---- The argument patterns: every label of every operator, with its least
+  ---- sort; an operator with axioms with each coarity of its declarations
+  ---- (its least sort depends on its arguments).
+  op children : Module OpDeclSet -> ChildSet .
+  eq children(M, (op F : TpL -> Tp [AtS] .) ODS)
+    = (if TpL == nil then child(qid(string(F) + ".U"), Tp)
+       else if axAts(AtS) then child(axLab(M, F, Tp)[uVars(size(TpL), 1, "Y")], Tp)
+       else childLabels(M, F, combos(M, TpL)) fi fi)
+      && children(M, ODS) .
+  eq children(_, none) = noChild .
+
+  op childLabels : Module Qid TLSet -> ChildSet .
+  eq childLabels(M, F, tl(TpL) ;; X)
+    = child(lab(F, TpL)[uVars(size(TpL), 1, "Y")], leastSort(M, F[typedVars(TpL, 1)]))
+      && childLabels(M, F, X) .
+  eq childLabels(_, _, noTL) = noChild .
+
+  op typedVars : TypeList Nat -> TermList .
+  eq typedVars(Tp TpL, N) = qid("Y" + string(N, 10) + ":" + string(Tp)), typedVars(TpL, s N) .
+  eq typedVars(nil, _) = empty .
+
+  op coercions : Module OpDeclSet ChildSet -> EquationSet .
+  eq coercions(M, (op F : TpL -> Tp [AtS] .) ODS, CH)
+    = (if TpL == nil or axAts(AtS) then none else coerceAll(M, F, combos(M, TpL), CH) fi)
+      coercions(M, ODS, CH) .
+  eq coercions(_, none, _) = none .
+
+  op coerceAll : Module Qid TLSet ChildSet -> EquationSet .
+  eq coerceAll(M, F, tl(TpL) ;; X, CH) = coerceAt(M, F, nil, TpL, CH) coerceAll(M, F, X, CH) .
+  eq coerceAll(_, _, noTL, _) = none .
+
+  ---- For the list TpL' Tp TpL, the coercions at the position of Tp.
+  op coerceAt : Module Qid TypeList TypeList ChildSet -> EquationSet .
+  eq coerceAt(M, F, TpL', Tp TpL, CH)
+    = (if Tp :: Sort then coerceTo(M, F, TpL', Tp, TpL, CH) else none fi)
+      coerceAt(M, F, TpL' Tp, TpL, CH) .
+  eq coerceAt(_, _, _, nil, _) = none .
+
+  op coerceTo : Module Qid TypeList Sort TypeList ChildSet -> EquationSet .
+  eq coerceTo(M, F, TpL', S, TpL, child(T, Tp') && CH)
+    = (if Tp' :: Sort and-then Tp' =/= S and-then sortLeq(M, Tp', S)
+       then (eq lab(F, TpL' S TpL)[uVars(size(TpL'), 1, "X"), T, uVars(size(TpL), s size(TpL'), "X")]
+               = lab(F, TpL' Tp' TpL)[uVars(size(TpL'), 1, "X"), T, uVars(size(TpL), s size(TpL'), "X")]
+               [none] .)
+       else none fi)
+      coerceTo(M, F, TpL', S, TpL, CH) .
+  eq coerceTo(_, _, _, _, _, noChild) = none .
+
+  op uVars : Nat Nat String -> TermList .
+  eq uVars(0, _, _) = empty .
+  eq uVars(s N, N':Nat, St) = qid(St + string(N', 10) + ":U"), uVars(N, s N', St) .
+
+  ---- Warnings: memberships, and built-in operators with arguments.
+  op osMsgs : Module -> SystemMsgList .
+  eq osMsgs(M)
+    = (if getMbs(M) == none then nil
+       else warning("OS2U: the module has memberships; apply MB2OS first.") fi)
+      (if hasIds(getOps(M))
+       then warning("OS2U: the module has identity attributes; apply ID-REMOVE first.") else nil fi)
+      (if specials(getOps(M)) then
+         warning("OS2U: operators with a special attribute (built-ins) lose their built-in evaluation.")
+       else nil fi) .
+
+  op hasIds : OpDeclSet -> Bool .
+  eq hasIds((op _ : _ -> _ [id(_) _] .) ODS) = true .
+  eq hasIds((op _ : _ -> _ [left-id(_) _] .) ODS) = true .
+  eq hasIds((op _ : _ -> _ [right-id(_) _] .) ODS) = true .
+  eq hasIds(_) = false [owise] .
+
+  op specials : OpDeclSet -> Bool .
+  eq specials((op _ : _ Tp -> _ [special(_) _] .) ODS) = true .
+  eq specials(_) = false [owise] .
+
+  op os2uFlat : Module -> Module .
+  eq os2uFlat(M)
+    = fmod getName(M) is
+        nil
+        sorts 'U .
+        none
+        uOps(M, getOps(M))
+        none
+        uEqs(M, getEqs(M)) coercions(M, getOps(M), children(M, getOps(M)))
+      endfm .
+
+  op os2u : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
+    -> ModuleResult .
+  ceq os2u(_, nil, _, _, _, FM:Module) = {os2uFlat(FM:Module), osMsgs(FM:Module)}
+    if getMbs(FM:Module) == none and not hasIds(getOps(FM:Module)) .
+  ceq os2u(_, nil, _, _, _, FM:Module) = {nil, osMsgs(FM:Module)}
+    if getMbs(FM:Module) =/= none or hasIds(getOps(FM:Module)) .
+  eq os2u(_, _, _, _, _, _) = {nil, warning("OS2U expects one module and no options.")} [owise] .
+endfm

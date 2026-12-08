@@ -1,0 +1,86 @@
+---- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch02-sorting/nipkow-list.maude (strip-specs.py).
+---- Shared Nat lists for Nipkow Ch.2 (NuITP 1.0).
+---- Prerequisite: NIPKOW-NAT loaded.
+---- Module name NIPKOW-LIST avoids clashing with prelude NAT-LIST.
+
+fmod NIPKOW-LIST is
+  protecting NIPKOW-NAT .
+
+  sorts NeList List .
+  subsort NeList < List .
+
+  op nil : -> List [ctor] .
+  op _:_ : Nat List -> NeList [ctor] .
+
+  vars I I' : Nat .
+  vars L L' : List .
+  var N : Nat .
+
+  ---- Append.
+  op _++_ : List List -> List  .
+  eq nil ++ L = L .
+  eq L ++ nil = L .
+  eq (I : L) ++ L' = I : (L ++ L') .
+
+  ---- The reverse of a list.
+  op rev : List -> List  .
+  op revAcc : List List -> List  .
+  eq rev(L) = revAcc(L, nil) .
+
+  eq revAcc(nil, L) = L .
+  eq revAcc(I : L, L') = revAcc(L, I : L') .
+
+  ---- The number of elements.
+  op length : List -> Nat  .
+  eq length(nil) = 0 .
+  eq length(I : L) = 1 + length(L) .
+
+  ---- The prefix of a given length.
+  op take : Nat List -> List  .
+  eq take(0, L) = nil .
+  eq take(N, nil) = nil .
+  eq take(N + 1, I : L) = I : take(N, L) .
+
+  ---- The list without a prefix of a given length.
+  op drop : Nat List -> List  .
+  eq drop(0, L) = L .
+  eq drop(N, nil) = nil .
+  eq drop(N + 1, I : L) = drop(N, L) .
+
+  ---- Whether a natural number is less than or equal to every element.
+  op _<=A_ : Nat List -> Bool  .
+  eq I <=A nil = True .
+  eq I <=A (I' : L) = (I <= I') and (I <=A L) .
+
+  ---- Whether every element is less than or equal to a natural number.
+  op _>=A_ : Nat List -> Bool  .
+  eq I >=A nil = True .
+  eq I >=A (I' : L) = (I >= I') and (I >=A L) .
+
+  ---- Non-decreasing.
+  op sorted : List -> Bool  .
+  eq sorted(nil) = True .
+  eq sorted(I : L) = (I <=A L) and sorted(L) .
+
+  sorts NeSet Set .
+  subsort Nat < NeSet < Set .
+  op none : -> Set [ctor] .
+  op _;_ : Set Set -> Set [ctor assoc comm id: none] .
+  eq I ; I = I [variant] .
+
+  ---- The set of elements.
+  op set : List -> Set  .
+  eq set(nil) = none .
+  eq set(I : L) = I ; set(L) .
+
+  sorts NeMSet MSet .
+  subsort Nat < NeMSet < MSet .
+  op empty : -> MSet [ctor] .
+  op _U_ : MSet MSet -> MSet [assoc comm id: empty] .
+  op _U_ : NeMSet NeMSet -> NeMSet [ctor assoc comm id: empty] .
+
+  ---- The multiset of elements.
+  op mset : List -> MSet  .
+  eq mset(nil) = empty .
+  eq mset(I : L) = I U mset(L) .
+endfm

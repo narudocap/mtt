@@ -1,0 +1,185 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude se-rpo.maude
+---- SE-RPO: the problem of RPO (../rpo.maude) solved by Maude-SE (Geunyeol
+---- Yu and Kyungmin Bae, https://github.com/maude-se), whose smtCheck
+---- returns a model, where Maude's metaCheck answers sat or unsat only. The
+---- same encoding, goal and refinement as RPO; the order is read in RPO's
+---- preference order (se-rpo.py --order pref, the default: the same order
+---- as RPO), or off the model of the last call (--order model): each lex
+---- status the alternative whose L_j is true, and the precedence numbering
+---- the operators by their P values, bottom-up, equal values sharing a
+---- number (equivalent operators). As RPO, the goal is first reached with
+---- every number different, and equivalent operators are used only if they
+---- prove more equations without contradicting more.
+----
+---- Maude-SE runs on its own (standard) Maude, through Python, and module
+---- transformers need the experimental Maude, so SE-RPO is split in two:
+----   - this file, loaded in the experimental Maude: the problem (RPO's
+----     smtProblem), the order a model gives (seOrder), and what the
+----     refinement learns from it (seLearn), all functions;
+----   - se-rpo.py, the driver: it keeps one experimental Maude session open,
+----     sends the formulas to Maude-SE's smtCheck (z3), and runs the search
+----     (every equation proved; else the least number of contradicted
+----     equations, then the most proved, by binary search, each step a model
+----     that tightens the bound) and the refinement loop (at most smtRounds
+----     solves, the best order by the check's score kept).
+---- So SE-RPO is not a module transformer: no SE-RPO[M]. The result is the
+---- flattened module with the rpo and lex attributes (seOrder of the best
+---- model), and the structured one (seStructured: M with its own
+---- declarations annotated and its imports transformed by RPO('%rpo Q)),
+---- as RPO[M] gives it; se-rpo.py prints the advisories RPO would give.
+---- Setup and usage: README.md. Tests: se-rpo-test.py.
+
+load ../rpo.maude
+
+fmod SE-RPO-CORE is
+  pr RPO-SEARCH .
+
+  vars M M' : Module .
+  var  I : Nat .
+  var  O : OpDecl .
+  var  P : NatList .
+  var  STs : SmtStats .
+  var  KI : Map{OpDecl, Nat} .
+  var  MD : SeModel .
+  var  Os : SmtOps .
+
+  ---- The problem of M, from the flattened module with ctor made to agree,
+  ---- as rpoSearch: free operators may be equivalent (the same number).
+  ---- As RPO, the goal is first reached with every number different
+  ---- (seStrictFormula), and equivalent operators are used only if they
+  ---- prove more equations without contradicting more.
+  op seProblem : Module -> SmtProblem .
+  eq seProblem(M) = smtProblem(rpoSetOps(M, rpoCtorAgree(getOps(M)))) .
+
+  ---- Every P different, for the strict phase.
+  op seDistinct : SmtProblem -> Term .
+  eq seDistinct(problem(_, ctx(M, _, _), _, _)) = distinct(rpoCount(rpoPending(M, getOps(M)))) .
+
+  ---- The base formula, and the number of executable equations (the E_i and
+  ---- C_i are E0 ... E(n-1), C0 ... C(n-1)).
+  op seFormula : SmtProblem -> Term .
+  eq seFormula(problem(F:Term, _, _, _)) = F:Term .
+  op seNEqs : SmtProblem -> Nat .
+  eq seNEqs(problem(_, _, N:Nat, _)) = N:Nat .
+
+  ---- A model, as far as the order needs it: the P values, and the L
+  ---- variables that are true.
+  sort SeVal SeModel .
+  subsort SeVal < SeModel .
+  op p : Nat Int -> SeVal [ctor] .
+  op l : Nat -> SeVal [ctor] .
+  op noVal : -> SeModel [ctor] .
+  op _;_ : SeModel SeModel -> SeModel [ctor assoc comm id: noVal] .
+
+  ---- The value of P_i (0 if the model leaves it out).
+  op pval : SeModel Nat -> Int .
+  eq pval(p(I, J:Int) ; _, I) = J:Int .
+  eq pval(_, _) = 0 [owise] .
+
+  ---- The order of a model: the statuses, then the precedence.
+  op seOrder : SmtProblem SeModel -> Module [memo] .
+  eq seOrder(problem(_, ctx(M, KI, STs), _, _), MD)
+    = seNumber(seStats(M, STs, MD), MD, KI, seSort(MD, KI, rpoPrefOrder(M, rpoPending(M, getOps(M))), noOps)) .
+
+  ---- Each status: the alternative whose L_j is true.
+  op seStats : Module SmtStats SeModel -> Module .
+  eq seStats(M, noSt, _) = M .
+  eq seStats(M, sst(O, P, I) ;; STs, l(I) ; MD) = seStats(rpoSetOps(M, rpoSetLex(M, getOps(M), O, P)), STs, l(I) ; MD) .
+  eq seStats(M, sst(_, _, _) ;; STs, MD) = seStats(M, STs, MD) [owise] .
+
+  ---- The operators sorted by their P values, stably (the input in RPO's
+  ---- preference order), lowest first.
+  op seSort : SeModel Map{OpDecl, Nat} SmtOps SmtOps -> SmtOps .
+  eq seSort(MD, KI, noOps, Os) = Os .
+  eq seSort(MD, KI, ol(O, Os), Os':SmtOps) = seSort(MD, KI, Os, seIns(MD, KI, O, Os')) .
+
+  op seIns : SeModel Map{OpDecl, Nat} OpDecl SmtOps -> SmtOps .
+  eq seIns(MD, KI, O, noOps) = ol(O, noOps) .
+  eq seIns(MD, KI, O, ol(O':OpDecl, Os))
+    = if pval(MD, KI[O]) < pval(MD, KI[O']) then ol(O, ol(O', Os)) else ol(O', seIns(MD, KI, O, Os)) fi .
+
+  ---- Consecutive numbers, bottom-up; operators with the same P value
+  ---- (equivalent) share their number.
+  op seNumber : Module SeModel Map{OpDecl, Nat} SmtOps -> Module .
+  eq seNumber(M, MD, KI, noOps) = rpoSetOps(M, rpoAnnotate(M, getOps(M), noNum)) .
+  eq seNumber(M, MD, KI, ol(O, Os))
+    = rpoSetOps(M, rpoAnnotate(M, getOps(M), seNums(MD, KI, O, Os, 0, (O |-> 0)))) .
+
+  ---- O, numbered I, is the last operator numbered; each next one gets I
+  ---- again if its P value is O's, I + 1 otherwise.
+  op seNums : SeModel Map{OpDecl, Nat} OpDecl SmtOps Nat Map{OpDecl, Nat} -> Map{OpDecl, Nat} .
+  eq seNums(_, _, _, noOps, _, NM:Map{OpDecl, Nat}) = NM .
+  eq seNums(MD, KI, O, ol(O':OpDecl, Os), I, NM:Map{OpDecl, Nat})
+    = if pval(MD, KI[O']) == pval(MD, KI[O])
+      then seNums(MD, KI, O', Os, I, NM # (O' |-> I))
+      else seNums(MD, KI, O', Os, s I, NM # (O' |-> s I)) fi .
+
+  ---- What the refinement learns from the order of a model, judged by the
+  ---- transformer's check (as RPO's refine): its score (contradicted,
+  ---- not proved), and the constraints of the equations it does not prove
+  ---- (E_i only with another precedence among their operators) and of
+  ---- those it contradicts (C_i with this one). The driver keeps the best
+  ---- order and the constraints already learned.
+  sort SeLearn .
+  op learn : NatList TermList -> SeLearn [ctor] .
+  op seLearn : SmtProblem SeModel -> SeLearn .
+  ceq seLearn(PB:SmtProblem, MD) = learn(rpoScore(rpoNuitp, M), learned(PB, M, Fr:EquationSet, Cr:EquationSet))
+    if M := seOrder(PB, MD) /\ Fr := rpoFailsBy(rpoNuitp, M) /\ Cr := rpoContraBy(rpoNuitp, M, Fr) .
+
+  ---- The result as RPO[M] gives it: M with its own declarations
+  ---- annotated and its imports transformed by RPO('%rpo Q), from the
+  ---- flattened module FM' with the order.
+  op seStructured : Module Module -> Module .
+  eq seStructured(M, M') = rpoStructured(M, upModule(getName(M), true), getOps(M')) .
+
+  ---- For the reading in RPO's preference order (se-rpo.py --order pref,
+  ---- the default), as RPO's readStats and readOrder: the lex
+  ---- alternatives grouped by operator, in the order readStats takes them
+  ---- (each group: its length, then the indices of its L variables, in the
+  ---- order firstSat tries them), and the indices of the P variables of the
+  ---- operators in rpoPrefOrder. The driver makes the decisions and gives
+  ---- them back as a model: l(j) for each status chosen, p(i, k) for the
+  ---- operator numbered k.
+  op seGroups : SmtProblem -> NatList .
+  eq seGroups(problem(_, ctx(_, _, STs), _, _)) = seGroupsOf(STs) .
+  op seGroupsOf : SmtStats -> NatList .
+  eq seGroupsOf(noSt) = nil .
+  ceq seGroupsOf(sst(O, P, I) ;; STs) = rpoLenN(seIdx(STs':SmtStats)) seIdx(STs') seGroupsOf(rpoStRest(STs, O))
+    if STs' := sst(O, P, I) ;; statsOf(STs, O) .
+  op seIdx : SmtStats -> NatList .
+  eq seIdx(noSt) = nil .
+  eq seIdx(sst(_, _, I) ;; STs) = I seIdx(STs) .
+  op rpoLenN : NatList -> Nat .
+  eq rpoLenN(nil) = 0 .
+  eq rpoLenN(I NL:NatList) = s rpoLenN(NL:NatList) .
+
+  op sePref : SmtProblem -> NatList .
+  eq sePref(problem(_, ctx(M, KI, _), _, _)) = sePrefOf(rpoPrefOrder(M, rpoPending(M, getOps(M))), KI) .
+  op sePrefOf : SmtOps Map{OpDecl, Nat} -> NatList .
+  eq sePrefOf(noOps, _) = nil .
+  eq sePrefOf(ol(O, Os), KI) = KI[O] sePrefOf(Os, KI) .
+
+  ---- The indices of the P variables of the free operators (rpoTieable),
+  ---- which the reading in the preference order may make equivalent.
+  op seTieable : SmtProblem -> NatList .
+  eq seTieable(problem(_, ctx(M, KI, _), _, _)) = seTieOf(M, rpoPrefOrder(M, rpoPending(M, getOps(M))), KI) .
+  op seTieOf : Module SmtOps Map{OpDecl, Nat} -> NatList .
+  eq seTieOf(_, noOps, _) = nil .
+  eq seTieOf(M, ol(O, Os), KI) = (if rpoTieable(M, O) then KI[O] else nil fi) seTieOf(M, Os, KI) .
+
+  ---- The arities of the operators, in rpoPrefOrder (as sePref).
+  op seArities : SmtProblem -> NatList .
+  eq seArities(problem(_, ctx(M, _, _), _, _)) = seArOf(rpoPrefOrder(M, rpoPending(M, getOps(M)))) .
+  op seArOf : SmtOps -> NatList .
+  eq seArOf(noOps) = nil .
+  eq seArOf(ol(O, Os)) = rpoArity(O) seArOf(Os) .
+
+  ---- The declarations of M with only their rpo and lex attributes.
+  op seAttrs : Module -> OpDeclSet .
+  eq seAttrs(M) = rpoOnly(getOps(M)) .
+
+  ---- The messages RPO gives with that order (warnings when it contradicts
+  ---- some equation: then RPO[M] gives no module).
+  op seMsgs : Module -> SystemMsgList .
+  eq seMsgs(M) = rpoMsgs(rpoNuitp, M) .
+endfm

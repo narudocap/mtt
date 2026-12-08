@@ -1,0 +1,65 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude tpdb-aprove-ac-04-ac21.maude
+---- AProVE_AC_04/AC21.ari, from the Termination Problems Database (TPDB),
+---- https://github.com/TermCOMP/TPDB-ARI/blob/master/TRS_Equational/AProVE_AC_04/AC21.ari
+---- translated by ari2maude.py: one sort S, rules as equations (38).
+
+set include BOOL off .
+
+fmod TPDB-AProVE-AC-04-AC21 is
+  sort S .
+  op 0 : S -> S .
+  op fS : -> S .  *** S
+  op plus : S S -> S [assoc comm] .
+  op 1 : S -> S .
+  op j : S -> S .
+  op opp : S -> S .
+  op minus : S S -> S .
+  op times : S S -> S [assoc comm] .
+  op sign : S -> S .
+  op fif5fsign : S S -> S .  *** if_sign
+  op abs : S -> S .
+  op fif5fabs : S S S -> S .  *** if_abs
+  op min : S S -> S .
+  op fif5fmin : S S S S -> S .  *** if_min
+  op fmin27 : S S -> S .  *** min'
+  op fmin2727 : S S -> S .  *** min''
+  vars Vu Vx Vy Vz : S .
+  eq 0(fS) = fS .
+  eq plus(fS, Vx) = Vx .
+  eq plus(0(Vx), 0(Vy)) = 0(plus(Vx, Vy)) .
+  eq plus(0(Vx), 1(Vy)) = 1(plus(Vx, Vy)) .
+  eq plus(0(Vx), j(Vy)) = j(plus(Vx, Vy)) .
+  eq plus(1(Vx), 1(Vy)) = j(plus(1(fS), plus(Vx, Vy))) .
+  eq plus(j(Vx), j(Vy)) = 1(plus(j(fS), plus(Vx, Vy))) .
+  eq plus(1(Vx), j(Vy)) = 0(plus(Vx, Vy)) .
+  eq opp(fS) = fS .
+  eq opp(0(Vx)) = 0(opp(Vx)) .
+  eq opp(1(Vx)) = j(opp(Vx)) .
+  eq opp(j(Vx)) = 1(opp(Vx)) .
+  eq minus(Vx, Vy) = plus(opp(Vy), Vx) .
+  eq times(fS, Vx) = fS .
+  eq times(0(Vx), Vy) = 0(times(Vx, Vy)) .
+  eq times(1(Vx), Vy) = plus(0(times(Vx, Vy)), Vy) .
+  eq times(j(Vx), Vy) = minus(0(times(Vx, Vy)), Vy) .
+  eq sign(Vx) = fif5fsign(Vx, fS) .
+  eq fif5fsign(fS, Vx) = Vx .
+  eq fif5fsign(0(Vx), Vy) = fif5fsign(Vx, Vy) .
+  eq fif5fsign(1(Vx), Vy) = fif5fsign(Vx, 1(fS)) .
+  eq fif5fsign(j(Vx), Vy) = fif5fsign(Vx, j(fS)) .
+  eq abs(Vx) = fif5fabs(Vx, Vx, fS) .
+  eq fif5fabs(0(Vx), Vy, Vz) = fif5fabs(Vx, Vy, Vz) .
+  eq fif5fabs(1(Vx), Vy, Vz) = fif5fabs(Vx, Vy, 1(fS)) .
+  eq fif5fabs(j(Vx), Vy, Vz) = fif5fabs(Vx, Vy, j(fS)) .
+  eq fif5fabs(fS, Vx, fS) = fS .
+  eq fif5fabs(fS, Vx, 1(fS)) = Vx .
+  eq fif5fabs(fS, Vx, j(fS)) = opp(Vx) .
+  eq min(Vx, Vy) = fif5fmin(minus(abs(Vy), abs(Vx)), Vx, Vy, fS) .
+  eq fmin27(Vx, Vy) = fif5fmin(minus(abs(1(Vy)), abs(1(Vx))), Vx, Vy, fS) .
+  eq fmin2727(Vx, Vy) = fif5fmin(minus(abs(j(Vy)), abs(j(Vx))), Vx, Vy, fS) .
+  eq fif5fmin(0(Vx), Vy, Vz, Vu) = fif5fmin(Vx, Vy, Vz, Vu) .
+  eq fif5fmin(1(Vx), Vy, Vz, Vu) = fif5fmin(Vx, Vy, Vz, 1(fS)) .
+  eq fif5fmin(j(Vx), Vy, Vz, Vu) = fif5fmin(Vx, Vy, Vz, j(fS)) .
+  eq fif5fmin(fS, Vx, Vy, fS) = Vx .
+  eq fif5fmin(fS, Vx, Vy, 1(fS)) = Vx .
+  eq fif5fmin(fS, Vx, Vy, j(fS)) = Vy .
+endfm

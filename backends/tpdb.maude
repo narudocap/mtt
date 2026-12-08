@@ -1,0 +1,57 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude tpdb.maude
+---- The equations of a module as strings termination.py turns into the TPDB
+---- format, with the structure of their conditions:
+----   tpdbEqs(M)   (rule L R) for an equation, (crule L R C1 ... Cn) for a
+----                conditional one, with Ci (match U V) for U := V and
+----                (eq U V) for U = V; terms as polyT of poly.maude (?X:S,
+----                ( F T1 ... Tn )). nonexec equations are left out.
+----   tpdbAxioms(M)  whether some operator has assoc or comm.
+----   tpdbStratOps(M)  the names of the operators with a strat attribute,
+----                as tokens; for --innermost (Maude evaluates equations
+----                innermost unless a strat says otherwise).
+---- Membership conditions are not expected (MB2OS removes them).
+
+sload ../poly/poly.maude
+
+fmod TPDB-OUT is
+  pr POLY-META .
+
+  var  M : Module .
+  vars T T' : Term .
+  var  Cd : Condition .
+  var  AtS : AttrSet .
+  var  EqS : EquationSet .
+  var  ODS : OpDeclSet .
+
+  op tpdbEqs : Module -> String .
+  eq tpdbEqs(M) = tpdbEqsIn(getEqs(M)) .
+
+  op tpdbEqsIn : EquationSet -> String .
+  eq tpdbEqsIn(none) = "" .
+  eq tpdbEqsIn((eq T = T' [AtS] .) EqS)
+    = (if rpoNonexec(AtS) then "" else "(rule " + polyT(T) + " " + polyT(T') + " ) " fi)
+      + tpdbEqsIn(EqS) .
+  eq tpdbEqsIn((ceq T = T' if Cd [AtS] .) EqS)
+    = (if rpoNonexec(AtS) then ""
+       else "(crule " + polyT(T) + " " + polyT(T') + tpdbConds(Cd) + " ) " fi)
+      + tpdbEqsIn(EqS) .
+
+  op tpdbConds : Condition -> String .
+  eq tpdbConds(nil) = "" .
+  eq tpdbConds((T := T') /\ Cd) = " (match " + polyT(T) + " " + polyT(T') + " )" + tpdbConds(Cd) .
+  eq tpdbConds((T = T') /\ Cd) = " (eq " + polyT(T) + " " + polyT(T') + " )" + tpdbConds(Cd) .
+  eq tpdbConds(_ /\ Cd) = tpdbConds(Cd) [owise] .
+
+  op tpdbAxioms : Module -> Bool .
+  eq tpdbAxioms(M) = tpdbAx(getOps(M)) .
+  op tpdbStratOps : Module -> String .
+  eq tpdbStratOps(M) = tpdbStrats(getOps(M)) .
+  op tpdbStrats : OpDeclSet -> String .
+  eq tpdbStrats((op F:Qid : _ -> _ [strat(_) AtS] .) ODS) = string(F:Qid) + " " + tpdbStrats(ODS) .
+  eq tpdbStrats(_) = "" [owise] .
+
+  op tpdbAx : OpDeclSet -> Bool .
+  eq tpdbAx((op _ : _ -> _ [assoc AtS] .) ODS) = true .
+  eq tpdbAx((op _ : _ -> _ [comm AtS] .) ODS) = true .
+  eq tpdbAx(_) = false [owise] .
+endfm

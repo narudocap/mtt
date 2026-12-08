@@ -1,0 +1,85 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude mb2os-test/mb2os-test.maude
+---- MB2OS: memberships to membership predicates (the order-sorted way).
+load ../mb2os.maude
+load ../os2u.maude
+load ../rpo.maude
+
+fmod MB2OS-TEST is
+  pr META-LEVEL .
+  op hasEq : EquationSet Equation -> Bool .
+  eq hasEq(E:Equation EqS:EquationSet, E:Equation) = true .
+  eq hasEq(_, _) = false [owise] .
+  op hasOp : OpDeclSet OpDecl -> Bool .
+  eq hasOp(O:OpDecl ODS:OpDeclSet, O:OpDecl) = true .
+  eq hasOp(_, _) = false [owise] .
+  ---- The equations the RPO of a module (the result of RPO[...]) does not
+  ---- prove, computed in the module RPO at the metalevel.
+  op rpoFails : Qid -> Term .
+  eq rpoFails(Q:Qid)
+    = getTerm(metaReduce(upModule('RPO, false),
+        'rpoNEqs['rpoFailsBy['rpoNuitp.RpoChecker, upTerm(upModule(Q:Qid, true))]])) .
+  op reduce : Qid Term -> Term .
+  eq reduce(Q:Qid, T:Term) = getTerm(metaReduce(upModule(Q:Qid, true), T:Term)) .
+endfm
+
+set include BOOL off .
+---- Finite lists: FList is given by a membership. FList, List and (through
+---- length : FList -> Nat) Nat are in MB; Color is not.
+fmod FLIST is
+  sorts Nat FList List Color .
+  subsort FList < List .
+  op 0 : -> Nat [ctor] .
+  op s : Nat -> Nat [ctor] .
+  op nil : -> FList [ctor] .
+  op _:_ : Nat List -> List [ctor] .
+  op length : FList -> Nat .
+  op app : List List -> List .
+  ops red blue : -> Color [ctor] .
+  op swap : Color -> Color .
+  var N : Nat .
+  vars L L' : List .
+  var F : FList .
+  cmb N : L : FList if L : FList .
+  eq length(nil) = 0 .
+  eq length(N : F) = s(length(F)) .
+  eq app(nil, L) = L .
+  eq app(N : L, L') = N : app(L, L') .
+  eq swap(red) = blue .
+endfm
+set include BOOL on .
+
+make FLIST-OS is MB2OS[FLIST] endm
+
+---- No memberships; the sorts of MB become kind sorts; Color stays.
+red in MB2OS-TEST : getMbs(upModule('FLIST-OS, true)) == none .
+red in MB2OS-TEST : getSorts(upModule('FLIST-OS, true)) == ('Color ; 'Kind-List ; 'Kind-Nat ; 'MbTruth) .
+red in MB2OS-TEST : hasOp(getOps(upModule('FLIST-OS, true)), (op 'swap : 'Color -> 'Color [none] .)) .
+red in MB2OS-TEST : hasOp(getOps(upModule('FLIST-OS, true)), (op 'length : 'Kind-List -> 'Kind-Nat [none] .)) .
+---- The equations of the predicates: (a), (d) for nil and for length, (f).
+red in MB2OS-TEST : hasEq(getEqs(upModule('FLIST-OS, true)),
+  (eq 'is'FList['V:Kind-List] = 'isFList['V:Kind-List] [none] .)) .
+red in MB2OS-TEST : hasEq(getEqs(upModule('FLIST-OS, true)), (eq 'isFList['nil.Kind-List] = 'mb-tt.MbTruth [none] .)) .
+red in MB2OS-TEST : hasEq(getEqs(upModule('FLIST-OS, true)),
+  (ceq 'isNat['length['V1:Kind-List]] = 'mb-tt.MbTruth if 'isFList['V1:Kind-List] = 'mb-tt.MbTruth [none] .)) .
+red in MB2OS-TEST : hasEq(getEqs(upModule('FLIST-OS, true)),
+  (ceq 'isList['V:Kind-List] = 'mb-tt.MbTruth if 'isFList['V:Kind-List] = 'mb-tt.MbTruth [none] .)) .
+---- (b) for the sort outside MB, and its equation unchanged.
+red in MB2OS-TEST : hasEq(getEqs(upModule('FLIST-OS, true)), (eq 'is'Color['V:Color] = 'mb-tt.MbTruth [none] .)) .
+red in MB2OS-TEST : hasEq(getEqs(upModule('FLIST-OS, true)), (eq 'swap['red.Color] = 'blue.Color [none] .)) .
+---- It computes as FLIST: the memberships become conditions on predicates.
+red in MB2OS-TEST : reduce('FLIST-OS, 'length['_:_['0.Kind-Nat, '_:_['s['0.Kind-Nat], 'nil.Kind-List]]])
+  == 's['s['0.Kind-Nat]] .
+red in MB2OS-TEST : reduce('FLIST-OS, 'is'FList['_:_['0.Kind-Nat, 'nil.Kind-List]]) == 'mb-tt.MbTruth .
+red in MB2OS-TEST : reduce('FLIST-OS, 'isFList['_:_['0.Kind-Nat, 'nil.Kind-List]]) == 'mb-tt.MbTruth .
+red in MB2OS-TEST : reduce('FLIST-OS, 'isFList['_:_['0.Kind-Nat, 'app['nil.Kind-List, 'nil.Kind-List]]]) == 'mb-tt.MbTruth .
+---- RPO rejects FLIST (memberships); it proves MB2OS[FLIST], and its unsorted
+---- version, OS2U[MB2OS[FLIST]].
+make FLIST-OS-RPO is RPO[FLIST-OS] endm
+red in MB2OS-TEST : rpoFails('FLIST-OS-RPO) == '0.Zero .
+make FLIST-U is OS2U[FLIST-OS] endm
+make FLIST-U-RPO is RPO[FLIST-U] endm
+red in MB2OS-TEST : rpoFails('FLIST-U-RPO) == '0.Zero .
+---- Options are rejected.
+red in MB2OS : mb2os(upModule('FLIST, false), 'x, empty, nil, empty, upModule('FLIST, true))
+  == {nil, warning("MB2OS expects one module and no options.")} .
+quit

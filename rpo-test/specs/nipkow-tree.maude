@@ -1,0 +1,81 @@
+---- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch04-trees/nipkow-tree.maude (strip-specs.py).
+---- Nipkow Ch.4 Binary trees — NuITP 1.0
+---(
+  From the nipkow folder:
+  maude -allow-files ch04-trees/nipkow-tree.maude NuITP/NuITP-repo.maude
+---)
+
+load nipkow-nat.maude
+load nipkow-list.maude
+set include BOOL off .
+
+fmod NIPKOW-TREE is
+  protecting NIPKOW-LIST .
+
+  sorts NeTree Tree .
+  subsort NeTree < Tree .
+
+  ---- A leaf, and a node with a left child, a Nat label, and a right child.
+  op leaf : -> Tree [ctor] .
+  op node : Tree Nat Tree -> NeTree [ctor] .
+
+  vars X Y : Nat .
+  vars L R A B : Tree .
+  var XS : List .
+
+  ---- Labels from left to right: the left subtree, the node, then the right subtree.
+  op inorder : Tree -> List  .
+  eq inorder(leaf) = nil .
+  eq inorder(node(L, X, R)) = inorder(L) ++ (X : inorder(R)) .
+
+  ---- Inorder of the tree, followed by the given list.
+  op inorder2 : Tree List -> List  .
+  eq inorder2(leaf, XS) = XS .
+  eq inorder2(node(L, X, R), XS) = inorder2(L, X : inorder2(R, XS)) .
+
+  ---- Labels in preorder: the node, then the left subtree, then the right.
+  op preorder : Tree -> List  .
+  eq preorder(leaf) = nil .
+  eq preorder(node(L, X, R)) = X : (preorder(L) ++ preorder(R)) .
+
+  ---- Number of nodes. A leaf has size 0.
+  op size : Tree -> Nat  .
+  eq size(leaf) = 0 .
+  eq size(node(L, X, R)) = size(L) + size(R) + 1 .
+
+  ---- Number of leaves. One more than the number of nodes.
+  op size1 : Tree -> Nat  .
+  eq size1(leaf) = 1 .
+  eq size1(node(L, X, R)) = size1(L) + size1(R) .
+
+  ---- Longest path from the root to a leaf, in edges.
+  op height : Tree -> Nat  .
+  eq height(leaf) = 0 .
+  eq height(node(L, X, R)) = max(height(L), height(R)) + 1 .
+
+  ---- Shortest path from the root to a leaf.
+  op minHeight : Tree -> Nat  .
+  eq minHeight(leaf) = 0 .
+  eq minHeight(node(L, X, R)) = min(minHeight(L), minHeight(R)) + 1 .
+
+  ---- Every leaf is at the same depth.
+  op complete : Tree -> Bool  .
+  eq complete(leaf) = True .
+  eq complete(node(L, X, R)) = (height(L) === height(R)) and complete(L) and complete(R) .
+
+  ---- Almost complete: the height is at most one more than the minimum height.
+  op acomplete : Tree -> Bool  .
+  eq acomplete(T:Tree) = height(T:Tree) <= minHeight(T:Tree) + 1 .
+
+  ---- Swap every left and right child.
+  op mirror : Tree -> Tree  .
+  eq mirror(leaf) = leaf .
+  eq mirror(node(L, X, R)) = node(mirror(R), X, mirror(L)) .
+
+  ---- The set of labels.
+  op setTree : Tree -> Set  .
+  eq setTree(leaf) = none .
+  eq setTree(node(L, X, R)) = setTree(L) ; X ; setTree(R) .
+endfm
+
+set include BOOL off .

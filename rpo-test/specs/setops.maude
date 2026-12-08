@@ -1,0 +1,62 @@
+---- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch10-setops/setops.maude (strip-specs.py).
+---- Nipkow Ch.10 Union, intersection, difference — NuITP 1.0
+---- Union, intersection, and difference of two binary search trees.
+---- Each operation splits the second tree at the root of the first and
+---- combines the two sides.
+
+load bst.maude
+set include BOOL off .
+
+fmod SETOPS is
+  protecting BST .
+
+  vars X A : Nat .
+  vars L R T L1 R1 : Tree .
+
+  ---- The keys of a tree that are smaller than a natural number, and the keys that are greater. An equal key is dropped.
+  sort TPair .
+  op pair : Tree Tree -> TPair [ctor] .
+  op left : TPair -> Tree  .
+  op right : TPair -> Tree  .
+  eq left(pair(L, R)) = L .
+  eq right(pair(L, R)) = R .
+
+  op splitAt : Nat Tree -> TPair  .
+  eq splitAt(X, leaf) = pair(leaf, leaf) .
+  ceq splitAt(X, node(L, A, R)) = pair(left(splitAt(X, L)), node(right(splitAt(X, L)), A, R))
+    if X < A = True .
+  ceq splitAt(X, node(L, A, R)) = pair(L, R) if X === A = True .
+  ceq splitAt(X, node(L, A, R)) = pair(node(L, A, left(splitAt(X, R))), right(splitAt(X, R)))
+    if A < X = True .
+
+  ---- Union of two search trees. The root of the first tree stays the root.
+  op union : Tree Tree -> Tree  .
+  eq union(leaf, T) = T .
+  eq union(node(L, A, R), leaf) = node(L, A, R) .
+  eq union(node(L, A, R), node(L1, X, R1))
+    = node(union(L, left(splitAt(A, node(L1, X, R1)))),
+            A,
+            union(R, right(splitAt(A, node(L1, X, R1))))) .
+
+  ---- Keys that occur in both search trees.
+  op inter : Tree Tree -> Tree  .
+  eq inter(leaf, T) = leaf .
+  eq inter(node(L, A, R), leaf) = leaf .
+  ceq inter(node(L, A, R), T) = join(inter(L, left(splitAt(A, T))), inter(R, right(splitAt(A, T))))
+    if isIn(T, A) = False .
+  ceq inter(node(L, A, R), T)
+    = node(inter(L, left(splitAt(A, T))), A, inter(R, right(splitAt(A, T))))
+    if isIn(T, A) = True .
+
+  ---- Keys of the first search tree that do not occur in the second.
+  op diff : Tree Tree -> Tree  .
+  eq diff(leaf, T) = leaf .
+  eq diff(node(L, A, R), leaf) = node(L, A, R) .
+  ceq diff(node(L, A, R), T) = join(diff(L, left(splitAt(A, T))), diff(R, right(splitAt(A, T))))
+    if isIn(T, A) = True .
+  ceq diff(node(L, A, R), T)
+    = node(diff(L, left(splitAt(A, T))), A, diff(R, right(splitAt(A, T))))
+    if isIn(T, A) = False .
+endfm
+
+set include BOOL off .

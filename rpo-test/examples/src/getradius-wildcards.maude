@@ -1,0 +1,19 @@
+set include BOOL off .
+---- circle / getRadius — wildcard trace demo (Alpha 166 extended parsing).
+---- Run: env -u MAUDE_LIB maude getradius-wildcards-trace.maude
+
+fmod GETRADIUS-NAMED is
+  protecting FLOAT .
+  sort Circle .
+  op circle : Float Float Float -> Circle [ctor] .
+  op getRadius : Circle -> Float .
+  eq getRadius(circle(_X, _Y, R:Float)) = R .
+endfm
+
+fmod GETRADIUS-ANON is
+  protecting FLOAT .
+  sort Circle .
+  op circle : Float Float Float -> Circle [ctor] .
+  op getRadius : Circle -> Float .
+  eq getRadius(circle(_, _, R:Float)) = R .
+endfm

@@ -1,0 +1,98 @@
+#!/bin/bash
+# muterm-local.sh FILE [TIMEOUT]
+#
+# Run MU-TERM (Linux x86-64) on FILE inside the TermCOMP 2025 container
+# (Colima, linux/amd64 via Rosetta) and print MU-TERM's output.
+#   FILE     old TPDB format (VAR, THEORY, STRATEGY, CONDITIONTYPE, RULES).
+#            MU-TERM picks the reader by extension: .maude and .obj go to its
+#            OBJ/Maude reader, which crashes in every build (termination.py
+#            writes TPDB); anything else is read as TPDB.
+#            The new ARI format (.ari) is not read.
+#   TIMEOUT  seconds (default 60), passed to MU-TERM (-t); the container is
+#            killed from the host TIMEOUT+MUTERM_GRACE seconds after start.
+# The first output line is the verdict (YES / NO / MAYBE), followed by the
+# proof. When MU-TERM's own timeout fires it prints nothing and exits with 2;
+# this script then prints "TIMEOUT" and exits with 124, as on a host-side
+# kill. Do not combine MUTERM_ARGS=--termination with the timeout: MU-TERM
+# then prints nothing.
+# Environment:
+#   MUTERM_IMAGE   image (default raulgut/muterm-image:term-comp2025, the
+#                  TermCOMP 2025/2026 image, which Raul Gutierrez recommends;
+#                  docker pull it, or docker load -i the Zenodo copy in
+#                  /Users/duran/software/muterm-termcomp2025; muterm:local,
+#                  built with muterm-docker/build.sh, is the older binary)
+#   MUTERM_BIN     the binary, in the image's working directory (default muterm;
+#                  muterm-gtrs in raulgut/muterm-gtrs-image)
+#   MUTERM_GRACE   extra seconds before the host-side kill (default 10)
+#   MUTERM_MEMORY  container memory limit, e.g. 2g (default: none)
+#   MUTERM_ARGS    extra MU-TERM options, e.g. "--termination" or "--xml"
+# Colima is started (vz + Rosetta) if it is not running.
+set -uo pipefail
+
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+  echo "usage: $0 FILE [TIMEOUT]" >&2
+  exit 2
+fi
+file=$1
+tmo=${2:-60}
+image=${MUTERM_IMAGE:-raulgut/muterm-image:term-comp2025}
+grace=${MUTERM_GRACE:-10}
+
+if [ ! -f "$file" ]; then
+  echo "muterm-local: no such file: $file" >&2
+  exit 2
+fi
+case $tmo in ''|*[!0-9]*) echo "muterm-local: TIMEOUT must be a positive integer" >&2; exit 2;; esac
+
+export PATH="/opt/homebrew/bin:$PATH"
+
+# Make sure Colima (the Docker engine) is up.
+if ! colima status >/dev/null 2>&1; then
+  echo "muterm-local: starting Colima ..." >&2
+  colima start --vm-type vz --vz-rosetta --cpus 4 --memory 6 >&2 || {
+    echo "muterm-local: could not start Colima" >&2; exit 3; }
+fi
+export DOCKER_CONTEXT=colima
+
+base=$(basename "$file")
+name="muterm-$$-$RANDOM"
+
+memopt=()
+[ -n "${MUTERM_MEMORY:-}" ] && memopt=(--memory "$MUTERM_MEMORY")
+# shellcheck disable=SC2206
+extra=(${MUTERM_ARGS:-})
+
+outf=$(mktemp "${TMPDIR:-/tmp}/muterm-out.XXXXXX")
+cleanup() { docker kill "$name" >/dev/null 2>&1; rm -f "$outf"; }
+trap 'cleanup; exit 130' INT TERM
+
+# FILE is streamed in on stdin (Colima shares only $HOME with the VM, so a
+# bind mount would fail for files under /tmp); it keeps its base name.
+docker run -i --rm --name "$name" --platform linux/amd64 --network none \
+  ${memopt[@]+"${memopt[@]}"} --entrypoint /bin/sh "$image" -c \
+  'mkdir -p /tmp/in && f="/tmp/in/$1" && b=$2 && cat > "$f" && shift 2 && exec "./$b" -i "$f" "$@"' \
+  sh "$base" "${MUTERM_BIN:-muterm}" -t "$tmo" ${extra[@]+"${extra[@]}"} < "$file" > "$outf" &
+pid=$!
+
+# Host-side watchdog: kill the container if MU-TERM overruns its own timeout.
+# Its output goes to /dev/null so a leftover sleep never holds the caller's pipe.
+flag="${TMPDIR:-/tmp}/$name.timeout"
+( trap - INT TERM
+  sleep $((tmo + grace)) & s=$!
+  trap 'kill $s 2>/dev/null; exit 0' TERM
+  wait $s
+  touch "$flag"; docker kill "$name" ) >/dev/null 2>&1 &
+wd=$!
+
+wait $pid
+rc=$?
+kill $wd 2>/dev/null; wait $wd 2>/dev/null
+
+cat "$outf"
+if [ -e "$flag" ] || { [ "$rc" -eq 2 ] && [ ! -s "$outf" ]; }; then
+  rm -f "$flag" "$outf"
+  echo "TIMEOUT"
+  exit 124
+fi
+rm -f "$outf"
+exit $rc

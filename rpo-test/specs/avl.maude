@@ -1,0 +1,69 @@
+---- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch09-avl/avl.maude (strip-specs.py).
+---- Nipkow Ch.9 AVL trees — NuITP 1.0
+---- An AVL tree is a binary search tree that stores a height in every node
+---- and keeps the heights of the two children differing by at most one.
+
+load nipkow-tree.maude
+set include BOOL off .
+
+fmod AVL is
+  protecting NIPKOW-TREE .
+
+  ---- A leaf, or a node with a left child, a key, a stored height, and a right child.
+  sort Avl .
+  op aleaf : -> Avl [ctor] .
+  op acell : Avl Nat Nat Avl -> Avl [ctor] .
+
+  vars A B K H H' : Nat .
+  vars L R A1 B1 B2 C : Avl .
+
+  ---- The height stored at the root. A leaf has height 0.
+  op ht : Avl -> Nat  .
+  eq ht(aleaf) = 0 .
+  eq ht(acell(L, K, H, R)) = H .
+
+  ---- AVL invariant: at every node the children differ in height by at most 1,
+  ---- and both children are AVL trees. The stored height must be the real one.
+  op avl : Avl -> Bool  .
+  eq avl(aleaf) = True .
+  eq avl(acell(L, K, H, R))
+    = avl(L) and avl(R)
+      and (H === (max(ht(L), ht(R)) + 1))
+      and (ht(L) <= ht(R) + 1)
+      and (ht(R) <= ht(L) + 1) .
+
+  ---- Insert a natural number.
+  op insert : Nat Avl -> Avl  .
+  op balL : Avl Nat Avl -> Avl  .
+  op balR : Avl Nat Avl -> Avl  .
+  op mk : Avl Nat Avl -> Avl  .
+
+  eq insert(K, aleaf) = acell(aleaf, K, 1, aleaf) .
+  ceq insert(K, acell(L, A, H, R)) = balL(insert(K, L), A, R) if K < A = True .
+  ceq insert(K, acell(L, A, H, R)) = acell(L, A, H, R) if K === A = True .
+  ceq insert(K, acell(L, A, H, R)) = balR(L, A, insert(K, R)) if A < K = True .
+
+  ceq balL(acell(A1, A, H, B1), K, C) = mk(A1, A, mk(B1, K, C))
+    if ht(acell(A1, A, H, B1)) === ht(C) + 1 + 1 = True /\ ht(B1) <= ht(A1) = True .
+  ceq balL(acell(A1, A, H, acell(B1, B, H', B2)), K, C)
+    = mk(mk(A1, A, B1), B, mk(B2, K, C))
+    if ht(acell(A1, A, H, acell(B1, B, H', B2))) === ht(C) + 1 + 1 = True
+    /\ ht(A1) < ht(acell(B1, B, H', B2)) = True .
+  eq balL(aleaf, K, R) = mk(aleaf, K, R) .
+  ceq balL(acell(A1, A, H, B1), K, C) = mk(acell(A1, A, H, B1), K, C)
+    if ht(acell(A1, A, H, B1)) === ht(C) + 1 + 1 = False .
+
+  ceq balR(C, K, acell(B1, A, H, A1)) = mk(mk(C, K, B1), A, A1)
+    if ht(acell(B1, A, H, A1)) === ht(C) + 1 + 1 = True /\ ht(B1) <= ht(A1) = True .
+  ceq balR(C, K, acell(acell(B1, B, H', B2), A, H, A1))
+    = mk(mk(C, K, B1), B, mk(B2, A, A1))
+    if ht(acell(acell(B1, B, H', B2), A, H, A1)) === ht(C) + 1 + 1 = True
+    /\ ht(A1) < ht(acell(B1, B, H', B2)) = True .
+  eq balR(C, K, aleaf) = mk(C, K, aleaf) .
+  ceq balR(C, K, acell(B1, A, H, A1)) = mk(C, K, acell(B1, A, H, A1))
+    if ht(acell(B1, A, H, A1)) === ht(C) + 1 + 1 = False .
+
+  eq mk(L, K, R) = acell(L, K, max(ht(L), ht(R)) + 1, R) .
+endfm
+
+set include BOOL off .

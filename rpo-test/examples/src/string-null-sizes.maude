@@ -1,0 +1,23 @@
+set include BOOL off .
+---- from the book All About Maude
+---- from the Maude Manual
+---- by the Maude team
+
+sload pfun.maude
+sload view-maybe.maude
+
+fmod NULL-SIZES{X :: TRIV} is
+  pr PFUN{List{Maybe{X}}, Nat} * (op maybe{X} to null) .
+endfm
+
+fmod STRING-NULL-SIZES is
+  pr NULL-SIZES{String} .
+endfm
+
+---(
+result Maybe{Nat}: undefined
+)
+
+---(
+result NzNat: 2
+)

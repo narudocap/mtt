@@ -1,0 +1,18 @@
+---- SET{Nat} before/after ID-REMOVE: identity at matching and non-confluent search.
+---- Loaded from id-remove-set-test.maude (needs ID-REMOVE already loaded).
+
+fmod ACU-NAT-SET is
+  protecting SET{Nat} .
+endfm
+
+fmod AC-NAT-SET is
+  protecting ID-REMOVE[SET{Nat}] .
+endfm
+
+---- Rule LHS uses empty; matching 2, 3 needs identity (attribute or variant eq).
+mod FOO-SET is
+  protecting SET{Nat} .
+  rl 2, empty, 3 => 5 .
+endm
+
+make FOO-SET-NOID is ID-REMOVE[FOO-SET] endm

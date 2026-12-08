@@ -1,0 +1,16 @@
+set include BOOL off .
+fmod UNIFICATION-EX3 is
+  protecting NAT .
+  op f : Nat Nat -> Nat [idem] .
+endfm
+
+---(
+  Warning: Term f(X:Nat, Y:Nat, Z:Nat) is non-ground and unification
+    for its top symbol is not currently supported.
+---)
+
+---(
+  Solution 1
+  X:Nat --> #1:Nat
+  Y:Nat --> #1:Nat
+---)

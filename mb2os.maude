@@ -1,0 +1,368 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude mb2os.maude
+---- MB2OS[M]: memberships to membership predicates, the order-sorted way
+---- of Lucas and Meseguer ("Operational termination of membership
+---- equational programs: the order-sorted way", WRLA 2008), as in MTT
+---- (MTT-transformations.1.5l.maude, SCS-MCTRS->CS-OSCTRS), for functional
+---- modules: the result is a functional module without memberships whose
+---- equations terminate if those of M terminate operationally.
+----
+---- MB(M) is the least set of sorts such that (i) the sort of every
+---- membership axiom is in it, (ii) the supersorts of its sorts are in it,
+---- and (iii) the coarity of an operator with an argument in it is in it.
+---- The other sorts, OS(M), keep their role. A sort in MB(M) can no longer
+---- be read off the syntax of a term, so terms of those sorts are typed at
+---- the kind level, and their sorts are tested by predicates:
+----   - each kind K with sorts in MB(M) becomes a sort Kind-S1-...-Sn (the
+----     sorts of K), above the sorts of K in OS(M); the sorts of MB(M) go;
+----   - an operator with its coarity in MB(M) is declared on those kind
+----     sorts (and on the sorts of its arguments outside MB(M)'s kinds);
+----     the others are kept;
+----   - a sort MbTruth with a constant mb-tt, and predicates isS and is'S
+----     (is'S for every sort, isS for those in MB(M));
+----   - every equation l = r if C becomes l = r if isS1(X1) = mb-tt /\ ...
+----     /\ C', where X1:S1 ... are the variables of l with sorts in MB(M),
+----     now of the kind sort, and C' is C with each membership t : S as
+----     is'S(t) = mb-tt;
+----   - every membership t : S if C becomes isS(t) = mb-tt if ... /\ C'
+----     (in MTT it gives is'S(t), which (a) rewrites into isS(t) and not
+----     back, so that a sort given by a membership never reached the
+----     conditions isS(X) on variables: the transformed module computed
+----     less than M, and its termination proved nothing);
+----   - and the equations that define the predicates:
+----       (a) is'S(V) = isS(V)                 S in MB(M)
+----       (b) is'S(V:S) = mb-tt                S in OS(M)
+----       (c) isS'(V:S) = mb-tt, is'S'(V:S) = mb-tt   S in OS(M), S' in
+----                                            MB(M), S < S'
+----       (d) isS(f(V1, ..., Vn)) = mb-tt if isSj(Vj) = mb-tt for the
+----           arguments in MB(M), for f : S1 ... Sn -> S, S in MB(M)
+----       (f) isS'(V) = mb-tt if isS(V) = mb-tt      S < S' in MB(M).
+---- In (d), MTT generates nothing for an operator into MB(M) with no
+---- argument in it; here it gets the unconditional equation, without
+---- which the terms it builds would never have their sort.
+---- The result is flat: it is computed on the flattened module, and has no
+---- imports. Rules, if any, are dropped. No options.
+---- Usage: make N is MB2OS[M] endm
+---- Documentation: the MTT 2.0 report (mtt-docs, latex/), Section "From Maude
+---- modules to termination tools".
+
+fmod MB2OS-CORE is
+  pr EXTENDED-META-LEVEL .
+  pr CONVERSION .
+
+  var  M : Module .
+  vars S S' : Sort .
+  vars SS SS' : SortSet .
+  var  K : Kind .
+  var  Tp : Type .
+  var  TpL : TypeList .
+  var  F : Qid .
+  var  V : Variable .
+  var  C : Constant .
+  vars T T' : Term .
+  var  TL : TermList .
+  var  NTL : NeTermList .
+  var  Cd : Condition .
+  var  AtS : AttrSet .
+  var  ODS : OpDeclSet .
+  var  EqS : EquationSet .
+  var  MAS : MembAxSet .
+  var  SSDS : SubsortDeclSet .
+  var  N : Nat .
+  var  St : String .
+
+  ---- MB(M): the sorts of memberships, closed upwards and through operators.
+  op mbSorts : Module -> SortSet .
+  eq mbSorts(M) = mbClose(M, mbOfMbs(getMbs(M))) .
+
+  op mbOfMbs : MembAxSet -> SortSet .
+  eq mbOfMbs(none) = none .
+  eq mbOfMbs((mb _ : S [_] .) MAS) = S ; mbOfMbs(MAS) .
+  eq mbOfMbs((cmb _ : S if _ [_] .) MAS) = S ; mbOfMbs(MAS) .
+
+  op mbClose : Module SortSet -> SortSet .
+  ceq mbClose(M, SS) = if SS' == SS then SS else mbClose(M, SS') fi
+    if SS' := SS ; mbUp(M, SS) ; mbOps(getOps(M), SS) .
+
+  ---- The supersorts of the sorts of SS.
+  op mbUp : Module SortSet -> SortSet .
+  eq mbUp(M, S ; SS) = mbSupers(M, S, getSorts(M)) ; mbUp(M, SS) .
+  eq mbUp(_, none) = none .
+
+  op mbSupers : Module Sort SortSet -> SortSet .
+  eq mbSupers(M, S, S' ; SS)
+    = (if S =/= S' and-then sortLeq(M, S, S') then S' else none fi) ; mbSupers(M, S, SS) .
+  eq mbSupers(_, _, none) = none .
+
+  ---- The coarities of the operators with an argument in SS.
+  op mbOps : OpDeclSet SortSet -> SortSet .
+  eq mbOps((op _ : TpL -> Tp [_] .) ODS, SS)
+    = (if mbAny(TpL, SS) and Tp :: Sort then Tp else none fi) ; mbOps(ODS, SS) .
+  eq mbOps(none, _) = none .
+
+  op mbAny : TypeList SortSet -> Bool .
+  eq mbAny(Tp TpL, SS) = (Tp :: Sort and-then Tp in SS) or mbAny(TpL, SS) .
+  eq mbAny(nil, _) = false .
+
+  ---- Whether a kind (given by any of its types) has sorts in MB.
+  op mbKind : Module Type SortSet -> Bool .
+  eq mbKind(M, Tp, SS) = mbMeets(getSorts(M), M, getKind(M, Tp), SS) .
+
+  op mbMeets : SortSet Module Kind SortSet -> Bool .
+  eq mbMeets(S ; SS', M, K, SS) = (S in SS and-then sameKind(M, S, K)) or mbMeets(SS', M, K, SS) .
+  eq mbMeets(none, _, _, _) = false .
+
+  ---- The sort that stands for a kind: Kind-S1-...-Sn.
+  op kindSort : Module Type -> Sort .
+  eq kindSort(M, Tp) = qid("Kind-" + mbClean(string(getKind(M, Tp)))) .
+
+  op mbClean : String -> String .
+  eq mbClean(St)
+    = if find(St, "`", 0) == notFound then St
+      else substr(St, 0, find(St, "`", 0))
+           + mbCleanChar(substr(St, s find(St, "`", 0), 1))
+           + mbClean(substr(St, s s find(St, "`", 0), length(St))) fi .
+
+  op mbCleanChar : String -> String .
+  eq mbCleanChar(",") = "-" .
+  eq mbCleanChar(_) = "" [owise] .
+
+  ---- The new type of a type: the kind sort for a sort of MB and for a kind
+  ---- with sorts in MB; the type itself otherwise.
+  op mbType : Module SortSet Type -> Type .
+  eq mbType(M, SS, Tp)
+    = if (Tp :: Sort and-then Tp in SS) or-else (Tp :: Kind and-then mbKind(M, Tp, SS))
+      then kindSort(M, Tp) else Tp fi .
+
+  op mbTypes : Module SortSet TypeList -> TypeList .
+  eq mbTypes(M, SS, Tp TpL) = mbType(M, SS, Tp) mbTypes(M, SS, TpL) .
+  eq mbTypes(_, _, nil) = nil .
+
+  ---- Terms: constants and variables of a sort of MB get the kind sort.
+  op mbTerm : Module SortSet Term -> Term .
+  op mbTerms : Module SortSet TermList -> TermList .
+  eq mbTerm(M, SS, V) = qid(string(getName(V)) + ":" + string(mbType(M, SS, getType(V)))) .
+  eq mbTerm(M, SS, C)
+    = if getType(C) in SS
+      then qid(string(getName(C)) + "." + string(kindSort(M, getType(C)))) else C fi .
+  eq mbTerm(M, SS, F[NTL]) = F[mbTerms(M, SS, NTL)] .
+  eq mbTerms(M, SS, (T, TL)) = mbTerm(M, SS, T), mbTerms(M, SS, TL) .
+  eq mbTerms(_, _, empty) = empty .
+
+  ---- The predicates.
+  op isP : Sort -> Qid .
+  eq isP(S) = qid("is" + string(S)) .
+  op isP' : Sort -> Qid .
+  eq isP'(S) = qid("is'" + string(S)) .
+  op mbTT : -> Constant .
+  eq mbTT = 'mb-tt.MbTruth .
+
+  op isEq : Qid Term -> EqCondition .
+  eq isEq(F, T) = F[T] = mbTT .
+
+  ---- isS(X) = mb-tt for the variables of a term list whose sort is in MB.
+  op mbVarConds : Module SortSet TermList -> EqCondition .
+  eq mbVarConds(M, SS, TL) = mbVarCondsIn(M, SS, mbVarsOf(TL, none)) .
+
+  op mbVarsOf : TermList QidSet -> QidSet .
+  eq mbVarsOf((V, TL), QS:QidSet) = mbVarsOf(TL, V ; QS:QidSet) .
+  eq mbVarsOf((C, TL), QS:QidSet) = mbVarsOf(TL, QS) .
+  eq mbVarsOf((F[NTL], TL), QS:QidSet) = mbVarsOf((NTL, TL), QS) .
+  eq mbVarsOf(empty, QS:QidSet) = QS .
+
+  op mbVarCondsIn : Module SortSet QidSet -> EqCondition .
+  eq mbVarCondsIn(M, SS, V ; QS:QidSet)
+    = (if getType(V) in SS then isEq(isP(getType(V)), mbTerm(M, SS, V)) else nil fi)
+      /\ mbVarCondsIn(M, SS, QS) .
+  eq mbVarCondsIn(_, _, none) = nil .
+
+  ---- Conditions: t : S becomes is'S(t) = mb-tt; the others are retyped.
+  op mbCond : Module SortSet Condition -> EqCondition .
+  eq mbCond(M, SS, (T : S) /\ Cd) = isEq(isP'(S), mbTerm(M, SS, T)) /\ mbCond(M, SS, Cd) .
+  eq mbCond(M, SS, (T = T') /\ Cd) = (mbTerm(M, SS, T) = mbTerm(M, SS, T')) /\ mbCond(M, SS, Cd) .
+  eq mbCond(M, SS, (T := T') /\ Cd) = (mbTerm(M, SS, T) := mbTerm(M, SS, T')) /\ mbCond(M, SS, Cd) .
+  eq mbCond(_, _, nil) = nil .
+
+  ---- The equations of M.
+  op mbEqs : Module SortSet EquationSet -> EquationSet .
+  eq mbEqs(M, SS, (eq T = T' [AtS] .) EqS)
+    = mbEq(mbTerm(M, SS, T), mbTerm(M, SS, T'), mbVarConds(M, SS, T), AtS) mbEqs(M, SS, EqS) .
+  eq mbEqs(M, SS, (ceq T = T' if Cd [AtS] .) EqS)
+    = mbEq(mbTerm(M, SS, T), mbTerm(M, SS, T'),
+           mbVarConds(M, SS, T) /\ mbCond(M, SS, Cd) /\ mbVarConds(M, SS, mbCondTerms(Cd)), AtS)
+      mbEqs(M, SS, EqS) .
+  eq mbEqs(_, _, none) = none .
+
+  op mbCondTerms : Condition -> TermList .
+  eq mbCondTerms((T = T') /\ Cd) = T, T', mbCondTerms(Cd) .
+  eq mbCondTerms((T := T') /\ Cd) = T, T', mbCondTerms(Cd) .
+  eq mbCondTerms((T : _) /\ Cd) = T, mbCondTerms(Cd) .
+  eq mbCondTerms(nil) = empty .
+
+  op mbEq : Term Term EqCondition AttrSet -> Equation .
+  eq mbEq(T, T', nil, AtS) = (eq T = T' [AtS] .) .
+  eq mbEq(T, T', Cd, AtS) = (ceq T = T' if Cd [AtS] .) [owise] .
+
+  ---- The memberships of M, as equations of isS.
+  op mbMbs : Module SortSet MembAxSet -> EquationSet .
+  eq mbMbs(M, SS, (mb T : S [AtS] .) MAS)
+    = mbEq(isP(S)[mbTerm(M, SS, T)], mbTT, mbVarConds(M, SS, T), mbLabel(AtS)) mbMbs(M, SS, MAS) .
+  eq mbMbs(M, SS, (cmb T : S if Cd [AtS] .) MAS)
+    = mbEq(isP(S)[mbTerm(M, SS, T)], mbTT,
+           mbVarConds(M, SS, T) /\ mbCond(M, SS, Cd) /\ mbVarConds(M, SS, mbCondTerms(Cd)), mbLabel(AtS))
+      mbMbs(M, SS, MAS) .
+  eq mbMbs(_, _, none) = none .
+
+  op mbLabel : AttrSet -> AttrSet .
+  eq mbLabel(label(Q:Qid) _) = label(Q:Qid) .
+  eq mbLabel(_) = none [owise] .
+
+  ---- The operators.
+  op mbOpDecls : Module SortSet OpDeclSet -> OpDeclSet .
+  eq mbOpDecls(M, SS, (op F : TpL -> Tp [AtS] .) ODS)
+    = (if (Tp :: Sort and-then Tp in SS) or-else mbAny(TpL, SS)
+          or-else (Tp :: Kind and-then mbKind(M, Tp, SS))
+       then op F : mbTypes(M, SS, TpL) -> mbType(M, SS, Tp) [mbOpAts(AtS, M, SS)] .
+       else op F : TpL -> Tp [AtS] . fi)
+      mbOpDecls(M, SS, ODS) .
+  eq mbOpDecls(_, _, none) = none .
+
+  ---- The attributes of an operator moved to the kind sorts: the identity
+  ---- retyped; ctor dropped (the kind sort is not a sort of constructors).
+  op mbOpAts : AttrSet Module SortSet -> AttrSet .
+  eq mbOpAts(id(T) AtS, M, SS) = id(mbTerm(M, SS, T)) mbOpAts(AtS, M, SS) .
+  eq mbOpAts(left-id(T) AtS, M, SS) = left-id(mbTerm(M, SS, T)) mbOpAts(AtS, M, SS) .
+  eq mbOpAts(right-id(T) AtS, M, SS) = right-id(mbTerm(M, SS, T)) mbOpAts(AtS, M, SS) .
+  eq mbOpAts(ctor AtS, M, SS) = mbOpAts(AtS, M, SS) .
+  eq mbOpAts(AtS, _, _) = AtS [owise] .
+
+  op mbPredOps : Module SortSet SortSet -> OpDeclSet .
+  eq mbPredOps(M, SS, S ; SS')
+    = (op isP'(S) : mbPredArity(M, SS, S) -> 'MbTruth [none] .)
+      (if S in SS then (op isP(S) : kindSort(M, S) -> 'MbTruth [none] .) else none fi)
+      mbPredOps(M, SS, SS') .
+  eq mbPredOps(_, _, none) = none .
+
+  ---- The argument of the predicates of S: the kind sort, if the kind of S
+  ---- has sorts in MB; its kind otherwise.
+  op mbPredArity : Module SortSet Sort -> Type .
+  eq mbPredArity(M, SS, S) = if mbKind(M, S, SS) then kindSort(M, S) else getKind(M, S) fi .
+
+  op var : String Type -> Variable .
+  eq var(St, Tp) = qid(St + ":" + string(Tp)) .
+
+  ---- (a), (b), (c) and (f), for each sort.
+  op mbSortEqs : Module SortSet SortSet -> EquationSet .
+  eq mbSortEqs(M, SS, S ; SS')
+    = (if S in SS
+       then (eq isP'(S)[var("V", kindSort(M, S))] = isP(S)[var("V", kindSort(M, S))] [none] .)
+            mbBelow(M, SS, S, getSorts(M))
+       else (eq isP'(S)[var("V", S)] = mbTT [none] .) fi)
+      mbSortEqs(M, SS, SS') .
+  eq mbSortEqs(_, _, none) = none .
+
+  ---- For S' in MB: (c) for the sorts S < S' in OS, (f) for those in MB.
+  op mbBelow : Module SortSet Sort SortSet -> EquationSet .
+  eq mbBelow(M, SS, S', S ; SS')
+    = (if S =/= S' and-then sortLeq(M, S, S')
+       then (if S in SS
+             then (ceq isP(S')[var("V", kindSort(M, S'))] = mbTT
+                     if isP(S)[var("V", kindSort(M, S'))] = mbTT [none] .)
+             else (eq isP(S')[var("V", S)] = mbTT [none] .)
+                  (eq isP'(S')[var("V", S)] = mbTT [none] .) fi)
+       else none fi)
+      mbBelow(M, SS, S', SS') .
+  eq mbBelow(_, _, _, none) = none .
+
+  ---- (d) for each operator into MB.
+  op mbOpEqs : Module SortSet OpDeclSet -> EquationSet .
+  eq mbOpEqs(M, SS, (op F : TpL -> Tp [_] .) ODS)
+    = (if Tp :: Sort and-then Tp in SS
+       then mbEq(isP(Tp)[mbOpTerm(M, SS, F, TpL, Tp)], mbTT, mbArgConds(M, SS, TpL, 1), none)
+       else none fi)
+      mbOpEqs(M, SS, ODS) .
+  eq mbOpEqs(_, _, none) = none .
+
+  op mbOpTerm : Module SortSet Qid TypeList Type -> Term .
+  eq mbOpTerm(M, SS, F, nil, Tp) = qid(string(F) + "." + string(kindSort(M, Tp))) .
+  eq mbOpTerm(M, SS, F, TpL, _) = F[mbArgs(M, SS, TpL, 1)] [owise] .
+
+  op mbArgs : Module SortSet TypeList Nat -> TermList .
+  eq mbArgs(M, SS, Tp TpL, N) = var("V" + string(N, 10), mbType(M, SS, Tp)), mbArgs(M, SS, TpL, s N) .
+  eq mbArgs(_, _, nil, _) = empty .
+
+  op mbArgConds : Module SortSet TypeList Nat -> EqCondition .
+  eq mbArgConds(M, SS, Tp TpL, N)
+    = (if Tp :: Sort and-then Tp in SS
+       then isEq(isP(Tp), var("V" + string(N, 10), kindSort(M, Tp))) else nil fi)
+      /\ mbArgConds(M, SS, TpL, s N) .
+  eq mbArgConds(_, _, nil, _) = nil .
+
+  ---- The kind sorts, and the subsorts: those between sorts of OS, and each
+  ---- sort of OS below its kind sort, if its kind has sorts in MB.
+  op mbKindSorts : Module SortSet SortSet -> SortSet .
+  eq mbKindSorts(M, SS, S ; SS') = (if mbKind(M, S, SS) then kindSort(M, S) else none fi) ; mbKindSorts(M, SS, SS') .
+  eq mbKindSorts(_, _, none) = none .
+
+  op mbSubsorts : Module SortSet SubsortDeclSet -> SubsortDeclSet .
+  eq mbSubsorts(M, SS, (subsort S < S' .) SSDS)
+    = (if S in SS or S' in SS then none else (subsort S < S' .) fi) mbSubsorts(M, SS, SSDS) .
+  eq mbSubsorts(_, _, none) = none .
+
+  op mbKindSubsorts : Module SortSet SortSet -> SubsortDeclSet .
+  eq mbKindSubsorts(M, SS, S ; SS')
+    = (if not S in SS and-then mbKind(M, S, SS) then (subsort S < kindSort(M, S) .) else none fi)
+      mbKindSubsorts(M, SS, SS') .
+  eq mbKindSubsorts(_, _, none) = none .
+
+  ---- The transformation of a flattened module.
+  op mb2osFlat : Module -> Module .
+  ceq mb2osFlat(M)
+    = fmod getName(M) is
+        nil
+        sorts (getSorts(M) \ SS) ; mbKindSorts(M, SS, getSorts(M)) ; 'MbTruth .
+        mbSubsorts(M, SS, getSubsorts(M)) mbKindSubsorts(M, SS, getSorts(M))
+        mbOpDecls(M, SS, getOps(M))
+        (op 'mb-tt : nil -> 'MbTruth [ctor] .)
+        mbPredOps(M, SS, getSorts(M))
+        none
+        mbEqs(M, SS, getEqs(M)) mbMbs(M, SS, getMbs(M))
+        mbSortEqs(M, SS, getSorts(M)) mbOpEqs(M, SS, getOps(M))
+      endfm
+    if SS := mbSorts(M) .
+
+  ---- Back from MB2OS's module to M: the kind sort of a kind becomes the
+  ---- kind; the declarations, so retyped, have the kinds of M (for RPO,
+  ---- which finds an order on MB2OS's module and gives it to M's operators).
+  op mbOrigType : Module Type -> Type .
+  eq mbOrigType(M, Tp) = mbOrigIn(M, Tp, getSorts(M)) .
+  op mbOrigIn : Module Type SortSet -> Type .
+  eq mbOrigIn(M, Tp, S ; SS) = if kindSort(M, S) == Tp then getKind(M, S) else mbOrigIn(M, Tp, SS) fi .
+  eq mbOrigIn(_, Tp, none) = Tp .
+  op mbOrigTypes : Module TypeList -> TypeList .
+  eq mbOrigTypes(M, Tp TpL) = mbOrigType(M, Tp) mbOrigTypes(M, TpL) .
+  eq mbOrigTypes(_, nil) = nil .
+  op mbOrigOps : Module OpDeclSet -> OpDeclSet .
+  eq mbOrigOps(M, (op F : TpL -> Tp [AtS] .) ODS)
+    = (op F : mbOrigTypes(M, TpL) -> mbOrigType(M, Tp) [AtS] .) mbOrigOps(M, ODS) .
+  eq mbOrigOps(_, none) = none .
+
+  ---- Whether a module has memberships or membership conditions.
+  op mbHas : Module -> Bool .
+  eq mbHas(M) = getMbs(M) =/= none or-else mbCondEqs(getEqs(M)) .
+  op mbCondEqs : EquationSet -> Bool .
+  eq mbCondEqs((ceq _ = _ if Cd [_] .) EqS) = mbMbCond(Cd) or-else mbCondEqs(EqS) .
+  eq mbCondEqs(_) = false [owise] .
+  op mbMbCond : Condition -> Bool .
+  eq mbMbCond((_ : _) /\ _) = true .
+  eq mbMbCond(_) = false [owise] .
+endfm
+
+fmod MB2OS is
+  pr MB2OS-CORE .
+  inc MODULE-TRANSFORMER .
+
+  op mb2os : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
+    -> ModuleResult .
+  eq mb2os(_, nil, _, _, _, FM:Module) = {mb2osFlat(FM:Module), nil} .
+  eq mb2os(_, _, _, _, _, _) = {nil, warning("MB2OS expects one module and no options.")} [owise] .
+endfm

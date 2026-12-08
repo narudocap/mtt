@@ -1,0 +1,89 @@
+---- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch11-braun/braun.maude (strip-specs.py).
+---- Nipkow Ch.11 Arrays via Braun trees — NuITP 1.0
+---- A Braun tree is an array stored as a binary tree. The left subtree has
+---- as many nodes as the right subtree, or one more. Index 1 is the root.
+---- An even index goes left and an odd index goes right.
+
+load nipkow-tree.maude
+set include BOOL off .
+
+fmod BRAUN is
+  protecting NIPKOW-TREE .
+
+  vars X X' Y N : Nat .
+  vars L R : Tree .
+  vars XS YS : List .
+
+  ---- The Braun shape: the left child has the same size as the right,
+  ---- or one more, and both children are Braun trees.
+  op braun : Tree -> Bool  .
+  eq braun(leaf) = True .
+  ceq braun(node(L, X, R)) = braun(L) and braun(R) if size(L) === size(R) = True .
+  ceq braun(node(L, X, R)) = braun(L) and braun(R) if size(L) === size(R) + 1 = True .
+  ceq braun(node(L, X, R)) = False
+    if (size(L) === size(R)) = False /\ (size(L) === size(R) + 1) = False .
+
+  ---- Lookup at an index that is at least 1. Index 1 is the root.
+  ---- 2*n goes to the left child at index n. 2*n+1 goes to the right.
+  op lookup1 : Tree Nat -> Nat  .
+  eq lookup1(leaf, N) = 0 .
+  eq lookup1(node(L, X, R), 0) = 0 .
+  eq lookup1(node(L, X, R), 1) = X .
+  eq lookup1(node(L, X, R), N:NzNat + N:NzNat) = lookup1(L, N:NzNat) .
+  eq lookup1(node(L, X, R), N:NzNat + N:NzNat + 1) = lookup1(R, N:NzNat) .
+
+  ---- Update index n, or extend the tree when the index is one past the end.
+  ---- A missing node (the leaf case) is created.
+  op update1 : Nat Nat Tree -> Tree  .
+  eq update1(N, X, leaf) = node(leaf, X, leaf) .
+  eq update1(0, X, node(L, X', R)) = node(L, X', R) .
+  eq update1(1, X, node(L, X', R)) = node(L, X, R) .
+  eq update1(N:NzNat + N:NzNat, X, node(L, X', R)) = node(update1(N:NzNat, X, L), X', R) .
+  eq update1(N:NzNat + N:NzNat + 1, X, node(L, X', R)) = node(L, X', update1(N:NzNat, X, R)) .
+
+  ---- Add the elements of a list, starting at index n. The next element
+  ---- is written at index n+1.
+  op adds : List Nat Tree -> Tree  .
+  eq adds(nil, N, L) = L .
+  eq adds(X : XS, N, L) = adds(XS, N + 1, update1(N + 1, X, L)) .
+
+  ---- Interleave two lists, starting with the first.
+  ---- The recursive call swaps the two lists, so neither is a subterm of
+  ---- the call it comes from, and no precedence makes the book equation
+  ---- decrease. spliceF decreases an extra natural number instead.
+  ---- splice starts it at the sum of the lengths, so the fuel never runs out
+  ---- before the first list is empty. Out of fuel, spliceF appends the lists,
+  ---- which keeps every element for any fuel.
+  ----
+  ---- eq splice(nil, YS) = YS .
+  ---- eq splice(X : XS, YS) = X : splice(YS, XS) .
+  op splice : List List -> List  .
+  op spliceF : Nat List List -> List  .
+
+  eq splice(XS, YS) = spliceF(length(XS) + length(YS), XS, YS) .
+
+  eq spliceF(N, nil, YS) = YS .
+  eq spliceF(0, XS, YS) = XS ++ YS .
+  eq spliceF(N + 1, X : XS, YS) = X : spliceF(N, YS, XS) .
+
+  ---- The elements of the tree in index order.
+  op listB : Tree -> List  .
+  eq listB(leaf) = nil .
+  eq listB(node(L, X, R)) = X : splice(listB(L), listB(R)) .
+
+  ---- An array is a Braun tree paired with its size.
+  sort Array .
+  op arr : Tree Nat -> Array [ctor] .
+  op lookupA : Array Nat -> Nat  .
+  op updateA : Nat Nat Array -> Array  .
+  op lenA : Array -> Nat  .
+  eq lookupA(arr(L, N), X) = lookup1(L, X + 1) .
+  eq updateA(X, Y, arr(L, N)) = arr(update1(X + 1, Y, L), N) .
+  eq lenA(arr(L, N)) = N .
+
+  ---- The array whose elements are the given list, in that order.
+  op array : List -> Array  .
+  eq array(XS) = arr(adds(XS, 0, leaf), length(XS)) .
+endfm
+
+set include BOOL off .

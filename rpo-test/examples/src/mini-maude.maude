@@ -1,0 +1,45 @@
+set include BOOL off .
+---- from the book All About Maude
+---- from the Maude Manual
+---- by the Maude team
+
+load mini-maude-syntax.maude
+
+fmod MINI-MAUDE is
+  protecting META-LEVEL .
+
+  vars T T1 T2 T3 : Term .
+  vars TL TL' : TermList .
+  var  QI : Qid .
+  var  QIL : QidList .
+  var  F : Qid .
+  var  M : Module .
+  var  I : Import .
+  vars IL : ImportList .
+  var  S : Sort .
+  vars SS : SortSet .
+  var  SsS : SubsortDeclSet .
+  var  OD : OpDecl .
+  var  ODS : OpDeclSet .
+  var  MbS : MembAxSet .
+  vars EqS EqS' : EquationSet .
+
+  op processModule : Term ~> FModule .
+  eq processModule(T) = solveBubbles(T, extractSignature(T)) .
+
+  ---- extractSignature
+  op extractSignature : Term ~> FModule .
+  op extractSignature : Term FModule ~> FModule .
+  eq extractSignature('fmod_is_endfm['token[QI], T])
+   = extractSignature(T,
+       fmod downTerm(QI, 'error) is nil sorts none . none none none none endfm) .
+
+
+  ---- solveBubbles
+
+
+
+
+
+
+

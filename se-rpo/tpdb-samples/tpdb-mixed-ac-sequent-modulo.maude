@@ -1,0 +1,86 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude tpdb-mixed-ac-sequent-modulo.maude
+---- Mixed_AC/sequent_modulo.ari, from the Termination Problems Database (TPDB),
+---- https://github.com/TermCOMP/TPDB-ARI/blob/master/TRS_Equational/Mixed_AC/sequent_modulo.ari
+---- translated by ari2maude.py: one sort S, rules as equations (53).
+
+set include BOOL off .
+
+fmod TPDB-Mixed-AC-sequent-modulo is
+  sort S .
+  op substt : S S -> S .
+  op ef : S -> S .
+  op substf : S S -> S .
+  op Pe : S -> S .
+  op neg : S -> S .
+  op and : S S -> S .
+  op or : S S -> S .
+  op imp : S S -> S .
+  op forall : S -> S .
+  op f2e : S S -> S .  *** .
+  op 1 : -> S .
+  op ron : S S -> S .
+  op shift : -> S .
+  op exists : S -> S .
+  op id : -> S .
+  op virg : S S -> S [assoc comm] .
+  op emptyfset : -> S .
+  op f2a : S S -> S [assoc comm] .  *** *
+  op emptysset : -> S .
+  op sequent : S S -> S .
+  op convf : S -> S .
+  op convs : S -> S .
+  vars Va Vb Vf Vg Vs Vt Vu Vx Vy : S .
+  eq substt(ef(Vx), Vy) = ef(substt(Vx, Vy)) .
+  eq substf(Pe(Vx), Vy) = Pe(substt(Vx, Vy)) .
+  eq substf(neg(Vf), Vs) = neg(substf(Vf, Vs)) .
+  eq substf(and(Vf, Vg), Vs) = and(substf(Vf, Vs), substf(Vg, Vs)) .
+  eq substf(or(Vf, Vg), Vs) = or(substf(Vf, Vs), substf(Vg, Vs)) .
+  eq substf(imp(Vf, Vg), Vs) = imp(substf(Vf, Vs), substf(Vg, Vs)) .
+  eq substf(forall(Vf), Vs) = forall(substf(Vf, f2e(1, ron(Vs, shift)))) .
+  eq substf(exists(Vf), Vs) = exists(substf(Vf, f2e(1, ron(Vs, shift)))) .
+  eq substt(Vx, id) = Vx .
+  eq substf(Vf, id) = Vf .
+  eq substt(substt(Vx, Vs), Vt) = substt(Vx, ron(Vs, Vt)) .
+  eq substf(substf(Vf, Vs), Vt) = substf(Vf, ron(Vs, Vt)) .
+  eq substt(1, f2e(Vx, Vs)) = Vx .
+  eq ron(id, Vs) = Vs .
+  eq ron(shift, f2e(Vx, Vs)) = Vs .
+  eq ron(ron(Vs, Vt), Vu) = ron(Vs, ron(Vt, Vu)) .
+  eq ron(f2e(Vx, Vs), Vt) = f2e(substt(Vx, Vt), ron(Vs, Vt)) .
+  eq ron(Vs, id) = Vs .
+  eq f2e(1, shift) = id .
+  eq f2e(substt(1, Vs), ron(shift, Vs)) = Vs .
+  eq virg(emptyfset, Va) = Va .
+  eq virg(Va, Va) = Va .
+  eq f2a(emptysset, Va) = Va .
+  eq f2a(Va, Va) = Va .
+  eq neg(neg(Vf)) = Vf .
+  eq and(Vf, Vf) = Vf .
+  eq or(Vf, Vf) = Vf .
+  eq imp(Vf, Vg) = or(neg(Vf), Vg) .
+  eq exists(Vf) = neg(forall(neg(Vf))) .
+  eq sequent(virg(convf(neg(Vf)), Va), Vb) = sequent(Va, virg(convf(Vf), Vb)) .
+  eq sequent(convf(neg(Vf)), Vb) = sequent(emptyfset, virg(convf(Vf), Vb)) .
+  eq sequent(Va, virg(convf(neg(Vf)), Vb)) = sequent(virg(convf(Vf), Va), Vb) .
+  eq sequent(Va, convf(neg(Vf))) = sequent(virg(convf(Vf), Va), emptyfset) .
+  eq sequent(virg(convf(and(Vf, Vg)), Va), Vb) = sequent(virg(convf(Vg), virg(convf(Vf), Va)), Vb) .
+  eq sequent(convf(and(Vf, Vg)), Vb) = sequent(virg(convf(Vf), convf(Vg)), Vb) .
+  eq sequent(Va, virg(convf(or(Vf, Vg)), Vb)) = sequent(Va, virg(virg(convf(Vf), convf(Vg)), Vb)) .
+  eq sequent(Va, convf(or(Vf, Vg))) = sequent(Va, virg(convf(Vf), convf(Vg))) .
+  eq convs(sequent(Va, virg(convf(and(Vf, Vg)), Vb))) = f2a(convs(sequent(Va, virg(convf(Vf), Vb))), convs(sequent(Va, virg(convf(Vg), Vb)))) .
+  eq convs(sequent(Va, convf(and(Vf, Vg)))) = f2a(convs(sequent(Va, convf(Vf))), convs(sequent(Va, convf(Vg)))) .
+  eq convs(sequent(virg(convf(or(Vf, Vg)), Va), Vb)) = f2a(convs(sequent(virg(convf(Vf), Va), Vb)), convs(sequent(virg(convf(Vg), Va), Vb))) .
+  eq convs(sequent(convf(or(Vf, Vg)), Vb)) = f2a(convs(sequent(convf(Vf), Vb)), convs(sequent(convf(Vg), Vb))) .
+  eq convs(sequent(virg(convf(Vf), Va), virg(convf(Vf), Vb))) = emptysset .
+  eq convs(sequent(virg(convf(Vf), Va), convf(Vf))) = emptysset .
+  eq convs(sequent(convf(Vf), virg(convf(Vf), Vb))) = emptysset .
+  eq convs(sequent(convf(Vf), convf(Vf))) = emptysset .
+  eq f2a(convs(sequent(virg(Vf, Va), virg(Vg, Vb))), convs(sequent(Va, Vb))) = convs(sequent(Va, Vb)) .
+  eq f2a(convs(sequent(virg(Vf, Va), Vb)), convs(sequent(Va, Vb))) = convs(sequent(Va, Vb)) .
+  eq f2a(convs(sequent(Va, virg(Vf, Vb))), convs(sequent(Va, Vb))) = convs(sequent(Va, Vb)) .
+  eq f2a(convs(sequent(virg(Vf, Va), Vb)), convs(sequent(Va, emptyfset))) = convs(sequent(Va, emptyfset)) .
+  eq f2a(convs(sequent(emptyfset, Vb)), convs(sequent(Va, virg(Vf, Vb)))) = convs(sequent(emptyfset, Vb)) .
+  eq f2a(convs(sequent(emptyfset, Vb)), convs(sequent(Va, Vb))) = convs(sequent(emptyfset, Vb)) .
+  eq f2a(convs(sequent(Va, emptyfset)), convs(sequent(Va, Vb))) = convs(sequent(Va, emptyfset)) .
+  eq f2a(convs(sequent(emptyfset, emptyfset)), convs(sequent(Va, Vb))) = convs(sequent(emptyfset, emptyfset)) .
+endfm

@@ -1,0 +1,112 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-nat-ac.maude
+---- The running example of docs/termination-algorithms.tex: naturals with an ACU _+_
+---- (with a subsort overload on NzNat), on Booleans like NuITP's, with given
+---- rpo numbers and a given lex status. It shows the steps of RPO's search
+---- one by one, with the functions of RPO-SEARCH (RPO-PHASES below): the
+---- goal (not every equation can be proved; none need be contradicted, 26
+---- of the 27 can be proved), the statuses (sum gets lex ( 2 1 ), ack's
+---- given lex ( 2 1 ) is replaced by the identity), the precedence read off
+---- in the preference order (s above even and odd, double above _+_), and
+---- the result, with the advisory for pred's equation (matching condition,
+---- never proved).
+
+load ../../rpo.maude
+
+set include BOOL off .
+
+fmod BOOL-EX is
+  sort Bool .
+  op False : -> Bool [ctor rpo 1] .
+  op True : -> Bool [ctor rpo 2] .
+  op _or_ : Bool Bool -> Bool [assoc comm rpo 4] .
+  op _and_ : Bool Bool -> Bool [assoc comm rpo 5] .
+  op not : Bool -> Bool [rpo 6] .
+  var X : Bool .
+  eq X or True = True .         eq X or False = X .
+  eq X and True = X .           eq X and False = False .
+  eq not(True) = False .        eq not(False) = True .
+endfm
+
+fmod NAT-AC is
+  pr BOOL-EX .
+  sorts NzNat Nat .
+  subsort NzNat < Nat .
+  op 0 : -> Nat [ctor rpo 0] .
+  op s_ : Nat -> NzNat [ctor rpo 3] .
+  op _+_ : Nat Nat -> Nat [assoc comm id: 0 rpo 11] .
+  op _+_ : NzNat Nat -> NzNat [ditto] .
+  op _<=_ : Nat Nat -> Bool [rpo 7] .
+  ops even odd : Nat -> Bool .
+  op double : Nat -> Nat [rpo 10] .
+  op sum : Nat Nat -> Nat [rpo 13] .
+  op ack : Nat Nat -> Nat [rpo 14 metadata "lex ( 2 1 )"] .
+  op max : Nat Nat -> Nat .
+  op dist : Nat Nat -> Nat [comm] .
+  op pred : Nat -> Nat .
+  vars M N : Nat .
+  eq s M + N = s (M + N) .
+  eq 0 <= N = True .
+  eq s M <= 0 = False .
+  eq s M <= s N = M <= N .
+  eq even(0) = True .            eq odd(0) = False .
+  eq even(s N) = odd(N) .        eq odd(s N) = even(N) .
+  eq double(0) = 0 .
+  eq double(s N) = s s double(N) .
+  eq double(N) + M = N + N + M .
+  eq sum(M, 0) = M .
+  eq sum(M, s N) = sum(M + s N, N) .
+  eq ack(0, N) = s N .
+  eq ack(s M, 0) = ack(M, s 0) .
+  eq ack(s M, s N) = ack(M, ack(s M, N)) .
+  ceq max(M, N) = N if M <= N = True .
+  ceq max(M, N) = M if M <= N = False .
+  eq dist(N, 0) = N .
+  eq dist(s M, s N) = dist(M, N) .
+  ceq pred(N) = M if s M := N .
+endfm
+
+---- The steps of RPO's search on the flattened module of a module named Q.
+fmod RPO-PHASES is
+  pr RPO .
+  ---- The problem: the formula F, the context, the number of equations.
+  op prob : Qid -> SmtProblem .
+  eq prob(Q:Qid) = smtProblem(rpoSetOps(upModule(Q, true), rpoCtorAgree(getOps(upModule(Q, true))))) .
+  ---- Can every equation be proved?
+  op allProvable : Qid -> Bool .
+  eq allProvable(Q:Qid) = allProvableIn(prob(Q)) .
+  op allProvableIn : SmtProblem -> Bool .
+  eq allProvableIn(problem(F:Term, _, N:Nat, _)) = sat(band(F, allE(N))) .
+  ---- The least number of contradicted equations, and then the most proved.
+  op best : Qid -> NatList .
+  eq best(Q:Qid) = bestIn(prob(Q)) .
+  op bestIn : SmtProblem -> NatList .
+  ceq bestIn(problem(F:Term, _, N:Nat, _)) = K:Nat mostE(band(F, '_<=_[sumOf("C", N), int(K)]), N, 0, N)
+    if K := leastIdx(contraQ(F, N), 0, N) .
+  ---- The order read off the goal (no learned constraints yet), and its
+  ---- rpo and lex attributes.
+  op order : Qid -> OpDeclSet .
+  eq order(Q:Qid) = rpoOnly(getOps(smtOrder(prob(Q), tt))) .
+  ---- The score (contradicted, not proved) of the order, by the
+  ---- transformer's check.
+  op score : Qid -> NatList .
+  eq score(Q:Qid) = rpoScore(rpoNuitp, smtOrder(prob(Q), tt)) .
+endfm
+
+---- The goal: not every equation can be proved; none need be contradicted,
+---- and 26 of the 27 equations (BOOL-EX's included) can be proved.
+red in RPO-PHASES : allProvable('NAT-AC) .
+red in RPO-PHASES : best('NAT-AC) .
+
+---- The order read off: 0, False, True lowest; the defined predicates
+---- (or, and, not, <=, even, odd) before s, which must be above even and
+---- odd; then _+_, double (above _+_), sum, ack, and dist, max, pred by
+---- name. sum gets lex ( 2 1 ); ack the identity (its given status is
+---- removed). Score (0 1): pred's equation not proved, none contradicted.
+red in RPO-PHASES : order('NAT-AC) .
+red in RPO-PHASES : score('NAT-AC) .
+
+---- The transformer: the order is given, with the advisory for pred's
+---- equation; the import BOOL-EX gets its numbers through the options.
+red in RPO : rpo(upModule('NAT-AC, false), nil, empty, nil, empty, upModule('NAT-AC, true)) .
+make NAT-AC-RPO is RPO[NAT-AC] endm
+show all NAT-AC-RPO .

@@ -1,0 +1,24 @@
+set include BOOL off .
+---- from the book All About Maude
+---- by the Maude team
+
+set trace on .
+set trace mb off .
+set trace eq off .
+set trace condition off .
+
+----load mobile-maude-distributed.maude
+----load mobile-maude-centralized.maude
+load printers-buyer.maude
+load printers-seller.maude
+
+mod PRINTERS is
+  pr BUYER .
+  pr SELLER .
+  pr MOBILE-MAUDE .
+endm
+
+
+
+
+

@@ -1,0 +1,731 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude smt-rpo.maude
+---- SMT-RPO[M]: the same result as RPO[M] (rpo and lex attributes, the
+---- equations unchanged, imports transformed by RPO('%rpo Q)), but the order is
+---- found by Maude's SMT solver instead of the requirements, the numbering and
+---- the repair of RPO. An experimental prototype, next to rpo.maude, which it
+---- loads and does not change.
+----
+---- The encoding (as in the SAT encodings of RPO of AProVE, Schneider-Kamp,
+---- Thiemann, Annov, Codish and Giesl, FroCoS 2007):
+----   - an integer P_i for each operator (name and kinds, as in RPO), all
+----     different: the precedence;
+----   - for each recursive operator with 2 to 4 arguments, neither comm nor
+----     assoc, a boolean L_j for each permutation of its arguments, exactly one
+----     of them true: its lex status;
+----   - a boolean G_k for each comparison s > t that some equation needs,
+----     defined (G_k === ...) by the rules of the RPO on the subterms, each
+----     comparison defined once; for a commutative or associative operator,
+----     the multiset comparison of the (flattened) arguments, as RPO's own
+----     comparison does;
+----   - for each executable equation i, E_i (proved: l above r and above every
+----     evaluated term of the conditions) and C_i (contradicted: r or one of
+----     those terms above l).
+---- The solver is asked whether every equation can be proved; if not, for the
+---- least number of contradicted equations, then the most proved ones (sums
+---- of the E_i and C_i). Maude's meta-level gives no model (metaCheck answers
+---- sat or unsat), so the order is read off with further queries: each
+---- status in turn, then the precedence bottom-up, the next operator being
+---- the first, in RPO's numbering order (class, predicates, given number,
+---- name), that can be below all the remaining ones. The result is judged by
+---- the transformer's check, as RPO's (Rubio's AC-RPO for the equations with
+---- axioms, where it may disagree with the multiset comparison encoded here).
+
+load rpo-for-smt-rpo-frozen-2026-11-25.maude
+
+view SmtTerm from TRIV to META-LEVEL is sort Elt to Term . endv
+
+fmod SMT-RPO-CORE is
+  pr RPO-CORE .
+  pr MAP{SmtTerm, Nat} * (op empty : -> Map{SmtTerm, Nat} to noIdx,
+                          op _,_ : Map{SmtTerm, Nat} Map{SmtTerm, Nat} -> Map{SmtTerm, Nat} to _%%_) .
+
+  vars M FM : Module .
+  vars S T L R V' : Term .
+  var  V : Variable .
+  vars SL TL W D D' TL' : TermList .
+  vars IX IX' : Map{SmtTerm, Nat} .
+  vars KI NM GM : Map{OpDecl, Nat} .
+  vars N N' I J K Lo Hi Mid : Nat .
+  vars F F1 F2 G : Term .
+  vars O O' : OpDecl .
+  var  OS : OpDeclSet .
+  var  P : NatList .
+  var  Ps : RpoPerms .
+  var  EqS : EquationSet .
+  var  Cd : Condition .
+  var  AtS : AttrSet .
+  var  W' : TermList .
+  var  G' : Term .
+  var  TyL : TypeList .
+
+  ------------------------------------------------------------------------------
+  ---- Variables and formulas of the SMT problem
+  ------------------------------------------------------------------------------
+
+  op smtVar : String Nat String -> Term .
+  eq smtVar(Str:String, N, Ty:String) = qid(Str + string(N, 10) + ":" + Ty) .
+  op pvar : Nat -> Term .
+  eq pvar(N) = smtVar("P", N, "Integer") .
+  op gvar : Nat -> Term .
+  eq gvar(N) = smtVar("G", N, "Boolean") .
+  op lvar : Nat -> Term .
+  eq lvar(N) = smtVar("L", N, "Boolean") .
+  op evar : Nat -> Term .
+  eq evar(N) = smtVar("E", N, "Boolean") .
+  op cvar : Nat -> Term .
+  eq cvar(N) = smtVar("C", N, "Boolean") .
+  op int : Nat -> Term .
+  eq int(N) = qid(string(N, 10) + ".Integer") .
+
+  op tt : -> Term .
+  eq tt = 'true.Boolean .
+  op ff : -> Term .
+  eq ff = 'false.Boolean .
+
+  ---- Conjunction and disjunction, simplified with the constants.
+  op band : Term Term -> Term .
+  eq band('true.Boolean, F) = F .
+  eq band(F, 'true.Boolean) = F .
+  eq band('false.Boolean, F) = 'false.Boolean .
+  eq band(F, 'false.Boolean) = 'false.Boolean .
+  eq band(F1, F2) = '_and_[F1, F2] [owise] .
+  op bor : Term Term -> Term .
+  eq bor('false.Boolean, F) = F .
+  eq bor(F, 'false.Boolean) = F .
+  eq bor('true.Boolean, F) = 'true.Boolean .
+  eq bor(F, 'true.Boolean) = 'true.Boolean .
+  eq bor(F1, F2) = '_or_[F1, F2] [owise] .
+
+  op bandL : TermList -> Term .
+  eq bandL(empty) = tt .
+  eq bandL((F, TL)) = band(F, bandL(TL)) .
+
+  ---- The SMT module, and the question.
+  op smtModule : -> Module [memo] .
+  eq smtModule = upModule('INTEGER, false) .
+  op sat : Term -> Bool .
+  eq sat(F) = metaCheck(smtModule, F) == true .
+
+  ------------------------------------------------------------------------------
+  ---- The comparisons: G_k for 'gt[s, t], defined by the rules of the RPO
+  ------------------------------------------------------------------------------
+
+  ---- The lex alternatives of the recursive operators: operator, permutation,
+  ---- index of its L variable.
+  sort SmtStat SmtStats .
+  subsort SmtStat < SmtStats .
+  op sst : OpDecl NatList Nat -> SmtStat [ctor] .
+  op noSt : -> SmtStats [ctor] .
+  op _;;_ : SmtStats SmtStats -> SmtStats [ctor assoc id: noSt] .
+  vars STs STs' : SmtStats .
+
+  ---- The context: the module, the index of each operator's P variable, the
+  ---- lex alternatives.
+  sort SmtCtx .
+  op ctx : Module Map{OpDecl, Nat} SmtStats -> SmtCtx [ctor] .
+  var  C : SmtCtx .
+
+  ---- The state: the index of each comparison's G variable, the next index,
+  ---- the comparisons still to define, the definitions.
+  sort SmtSt SmtRes .
+  op st : Map{SmtTerm, Nat} Nat TermList TermList -> SmtSt [ctor] .
+  op res : SmtSt Term -> SmtRes [ctor] .
+  var  St St1 St2 St3 : SmtSt .
+
+  ---- The G variable of s > t, asked for its definition if new.
+  op gt : SmtSt Term Term -> SmtRes .
+  eq gt(st(('gt[S, T] |-> I) %% IX, N, W, D), S, T) = res(st(('gt[S, T] |-> I) %% IX, N, W, D), gvar(I)) .
+  eq gt(st(IX, N, W, D), S, T) = res(st(IX %% ('gt[S, T] |-> N), s N, (W, 'gt[S, T]), D), gvar(N)) [owise] .
+
+  ---- s above every term of the list.
+  op allGt : SmtSt Term TermList -> SmtRes .
+  eq allGt(St, S, empty) = res(St, tt) .
+  ceq allGt(St, S, (T, TL)) = res(St2, band(F1, F2))
+    if res(St1, F1) := gt(St, S, T) /\ res(St2, F2) := allGt(St1, S, TL) .
+
+  ---- Some term of the list equal to or above t (the subterm rule).
+  op anyGe : SmtSt TermList Term -> SmtRes .
+  eq anyGe(St, empty, T) = res(St, ff) .
+  eq anyGe(St, (T, SL), T) = res(St, tt) .
+  ceq anyGe(St, (S, SL), T) = res(St2, bor(F1, F2))
+    if S =/= T /\ res(St1, F1) := gt(St, S, T) /\ res(St2, F2) := anyGe(St1, SL, T) .
+
+  ---- Some term of the list above t.
+  op anyGt : SmtSt TermList Term -> SmtRes .
+  eq anyGt(St, empty, T) = res(St, ff) .
+  ceq anyGt(St, (S, SL), T) = res(St2, bor(F1, F2))
+    if res(St1, F1) := gt(St, S, T) /\ res(St2, F2) := anyGt(St1, SL, T) .
+
+  ---- Lexicographic: at the first position where the arguments differ, the
+  ---- argument of s is above.
+  op lexGt : SmtSt TermList TermList -> SmtRes .
+  eq lexGt(St, empty, _) = res(St, ff) .
+  eq lexGt(St, (S, SL), (S, TL)) = lexGt(St, SL, TL) .
+  eq lexGt(St, (S, SL), (T, TL)) = gt(St, S, T) [owise] .
+
+  ---- Multiset: the common arguments removed, each remaining argument of t
+  ---- below some remaining argument of s, and some argument of s remaining.
+  op mulGt : SmtSt TermList TermList -> SmtRes .
+  ceq mulGt(St, SL, TL) = if SL' == empty then res(St, ff) else coverAll(St, SL', TL') fi
+    if SL' := rpoMinus(SL, TL) /\ TL' := rpoMinus(TL, SL) .
+  var  SL' : TermList .
+  op coverAll : SmtSt TermList TermList -> SmtRes .
+  eq coverAll(St, SL, empty) = res(St, tt) .
+  ceq coverAll(St, SL, (T, TL)) = res(St2, band(F1, F2))
+    if res(St1, F1) := anyGt(St, SL, T) /\ res(St2, F2) := coverAll(St1, SL, TL) .
+
+  ---- The lex alternatives of an operator.
+  op statsOf : SmtStats OpDecl -> SmtStats .
+  eq statsOf(noSt, _) = noSt .
+  eq statsOf(sst(O, P, I) ;; STs, O) = sst(O, P, I) ;; statsOf(STs, O) .
+  eq statsOf(sst(O', P, I) ;; STs, O) = statsOf(STs, O) [owise] .
+
+  ---- The lexicographic part of rule 4(a), with the status of the operator.
+  op lexAlts : SmtSt SmtStats TermList TermList -> SmtRes .
+  eq lexAlts(St, noSt, SL, TL) = res(St, ff) .
+  ceq lexAlts(St, sst(O, P, I) ;; STs, SL, TL) = res(St2, bor(band(lvar(I), F1), F2))
+    if res(St1, F1) := lexGt(St, rpoPerm(P, SL), rpoPerm(P, TL))
+    /\ res(St2, F2) := lexAlts(St1, STs, SL, TL) .
+
+  op lexOf : SmtCtx SmtSt OpDecl TermList TermList -> SmtRes .
+  ceq lexOf(ctx(M, KI, STs), St, O, SL, TL)
+    = if STs' == noSt then lexGt(St, SL, TL) else lexAlts(St, STs', SL, TL) fi
+    if STs' := statsOf(STs, O) .
+
+  ---- The definition of s > t.
+  op defOf : SmtCtx SmtSt Term Term -> SmtRes .
+  eq defOf(C, St, V, T) = res(St, ff) .
+  eq defOf(C, St, S, V)
+    = res(St, if S :: Variable then ff else (if rpoOccurs(V, rpoArgs(S)) then tt else ff fi) fi) .
+  ceq defOf(C, St, S, T) = res(St2, bor(F1, F2))
+    if not S :: Variable /\ not T :: Variable
+    /\ res(St1, F1) := anyGe(St, rpoArgs(S), T)
+    /\ res(St2, F2) := topOf(C, St1, S, T) .
+
+  ---- The precedence (rule 3) or the same operator at the top (rule 4).
+  op topOf : SmtCtx SmtSt Term Term -> SmtRes .
+  ceq topOf(ctx(M, KI, STs), St, S, T)
+    = if O =/= O' then topOther(ctx(M, KI, STs), St, O, O', S, T)
+      else (if rpoAssocA(rpoAttrs(M, O, getOps(M)))
+            then acGt(ctx(M, KI, STs), St, O, S, T)
+            else (if rpoACish(rpoAttrs(M, O, getOps(M)))
+                  then mulGt(St, rpoArgs(S), rpoArgs(T))
+                  else topSame(ctx(M, KI, STs), St, O, S, T) fi) fi) fi
+    if O := smtKey(M, S) /\ O' := smtKey(M, T) .
+
+  ---- The operator at the top of a term (rpoKeyT gives a flattened
+  ---- associative term the key of the binary operator).
+  op smtKey : Module Term -> OpDecl .
+  eq smtKey(M, T) = rpoKeyT(M, T) .
+
+  ------------------------------------------------------------------------------
+  ---- Rubio's AC-RPO, for two terms with the same associative operator f at
+  ---- the top (rule 4(c)): s > t iff
+  ----   (a) some term of EmbSmall(s) is equal to or above t, or
+  ----   (b) s is above every term of EmbSmall(t), NoSmallHead(s) >=mul
+  ----       NoSmallHead(t), and BigHead(s) >mul BigHead(t), or #(s) > #(t),
+  ----       or #(s) >= #(t) and the arguments of s >mul those of t.
+  ---- Which arguments are small (top below f) or big (top above f) depends on
+  ---- the precedence: the embeddings are guarded by f > g, and NoSmallHead
+  ---- and BigHead are multisets whose elements are present under a formula.
+  ---- #(s) > #(t) for all values of the variables (each counted as x >= 1)
+  ---- holds iff every variable occurs in s at least as often as in t and s
+  ---- has more arguments; it does not depend on the precedence.
+  ------------------------------------------------------------------------------
+
+  op acGt : SmtCtx SmtSt OpDecl Term Term -> SmtRes .
+  ceq acGt(C, St, O, S, T)
+    = res(St5, bor(F1, band(F2, band(F3, bor(F4, bor(if acNum(SL, TL, true) then tt else ff fi,
+                                                     band(if acNum(SL, TL, false) then tt else ff fi, F5)))))))
+    if SL := rpoArgs(S) /\ TL := rpoArgs(T)
+    /\ res(St1, F1) := embAny(St, embs(C, O, S), T)
+    /\ res(St2, F2) := embAll(St1, S, embs(C, O, T))
+    /\ res(St3, F3) := mulCond(St2, nsh(C, O, SL), nsh(C, O, TL), false)
+    /\ res(St4, F4) := mulCond(St3, big(C, O, SL), big(C, O, TL), true)
+    /\ res(St5, F5) := mulGt(St4, SL, TL) .
+  var  St4 St5 : SmtSt .
+  vars F3 F4 F5 : Term .
+
+  ---- Guarded terms: 'el[formula, term].
+  ---- The argument a is small: its top below f.
+  op small : SmtCtx OpDecl Term -> Term .
+  eq small(C, O, V) = ff .
+  ceq small(ctx(M, KI, STs), O, T) = if O' == O then ff else '_>_[pvar(KI[O]), pvar(KI[O'])] fi
+    if not T :: Variable /\ O' := smtKey(M, T) .
+
+  ---- NoSmallHead: the arguments that are variables or not small.
+  op nsh : SmtCtx OpDecl TermList -> TermList .
+  eq nsh(C, O, empty) = empty .
+  eq nsh(C, O, (T, TL)) = 'el[if T :: Variable then tt else 'not_[small(C, O, T)] fi, T], nsh(C, O, TL) .
+
+  ---- BigHead: the arguments whose top is above f.
+  op big : SmtCtx OpDecl TermList -> TermList .
+  eq big(C, O, empty) = empty .
+  eq big(C, O, (V, TL)) = big(C, O, TL) .
+  ceq big(ctx(M, KI, STs), O, (T, TL))
+    = (if O' == O then empty else 'el['_>_[pvar(KI[O']), pvar(KI[O])], T] fi), big(ctx(M, KI, STs), O, TL)
+    if not T :: Variable /\ O' := smtKey(M, T) .
+
+  ---- EmbSmall(s): an argument g(u1, ..., uk) of s, small, replaced by one of
+  ---- its uj (the result normalized, flattened again).
+  op embs : SmtCtx OpDecl Term -> TermList .
+  eq embs(C, O, Q:Qid[NTL:NeTermList]) = embsAt(C, O, Q:Qid, empty, NTL:NeTermList) .
+  eq embs(C, O, T) = empty [owise] .
+
+  op embsAt : SmtCtx OpDecl Qid TermList TermList -> TermList .
+  eq embsAt(C, O, Q:Qid, TL, empty) = empty .
+  eq embsAt(C, O, Q:Qid, TL, (T, TL')) = embsOne(C, O, Q:Qid, TL, T, TL', rpoArgs(T)), embsAt(C, O, Q:Qid, (TL, T), TL') .
+
+  op embsOne : SmtCtx OpDecl Qid TermList Term TermList TermList -> TermList .
+  eq embsOne(C, O, Q:Qid, TL, T, TL', empty) = empty .
+  ---- An embedding that is not a well-formed term (u of another kind than
+  ---- the argument it replaces) is left out.
+  eq embsOne(ctx(M, KI, STs), O, Q:Qid, TL, T, TL', (S, SL))
+    = embsWf(metaNormalize(rpoDM(M), Q:Qid[TL, S, TL']), small(ctx(M, KI, STs), O, T)),
+      embsOne(ctx(M, KI, STs), O, Q:Qid, TL, T, TL', SL) .
+
+  op embsWf : ResultPair? Term -> TermList .
+  eq embsWf({S, Ty:Type}, G) = 'el[G, S] .
+  eq embsWf(RP:[ResultPair?], G) = empty [owise] .
+
+  ---- (a): some guarded s' with s' = t or s' > t.
+  op embAny : SmtSt TermList Term -> SmtRes .
+  eq embAny(St, empty, T) = res(St, ff) .
+  eq embAny(St, ('el[G, T], TL), T) = res(St, G) .
+  ceq embAny(St, ('el[G, S], TL), T) = res(St2, bor(band(G, F1), F2))
+    if S =/= T /\ res(St1, F1) := gt(St, S, T) /\ res(St2, F2) := embAny(St1, TL, T) .
+
+  ---- (b), first part: s above every guarded t'.
+  op embAll : SmtSt Term TermList -> SmtRes .
+  eq embAll(St, S, empty) = res(St, tt) .
+  ceq embAll(St, S, ('el[G, T], TL)) = res(St2, band('_implies_[G, F1], F2))
+    if res(St1, F1) := gt(St, S, T) /\ res(St2, F2) := embAll(St1, S, TL) .
+
+  ---- The multiset extension on multisets of guarded terms (an element is
+  ---- there when its formula holds): every element t of the second covered
+  ---- by an element s of the first, equal to it (s then covers t alone) or
+  ---- above it; strict (>mul) when some element of the first is there and
+  ---- covers nothing by equality. The covers are fresh booleans.
+  op mulCond : SmtSt TermList TermList Bool -> SmtRes .
+  ceq mulCond(st(IX, N, W, D), SL, TL, B:Bool)
+    = res(St1, band(F, if B:Bool then strictOf(SL, CV, 0) else tt fi))
+    if CV := covers(SL, TL, 0, 0, N)
+    /\ res(St1, F) := coverF(st(IX, N + rpoLenT(SL) * rpoLenT(TL), W, D), SL, TL, CV) .
+  var  CV : TermList .
+
+  op rpoLenT : TermList -> Nat .
+  eq rpoLenT(empty) = 0 .
+  eq rpoLenT((T, TL)) = s rpoLenT(TL) .
+
+  ---- The cover variables: 'cv[i, j, var, kind], kind 'eq or 'gt.
+  op covers : TermList TermList Nat Nat Nat -> TermList .
+  eq covers(empty, TL, I, J, N) = empty .
+  eq covers(('el[G, S], SL), TL, I, J, N) = coversRow(S, TL, I, 0, N), covers(SL, TL, s I, 0, N + rpoLenT(TL)) .
+  op coversRow : Term TermList Nat Nat Nat -> TermList .
+  eq coversRow(S, empty, I, J, N) = empty .
+  eq coversRow(S, ('el[G, T], TL), I, J, N)
+    = 'cv[int(I), int(J), gvar(N), if S == T then 'eq.Qid else 'gt.Qid fi], coversRow(S, TL, I, s J, s N) .
+
+  ---- The constraints of the covers.
+  op coverF : SmtSt TermList TermList TermList -> SmtRes .
+  ceq coverF(St, SL, TL, CV) = res(St1, band(F1, band(columnsOf(TL, CV, 0), rowsOf(SL, CV, 0))))
+    if res(St1, F1) := coverEach(St, SL, TL, CV) .
+
+  ---- Each cover: only between present elements, and if strict, s > t.
+  op coverEach : SmtSt TermList TermList TermList -> SmtRes .
+  eq coverEach(St, SL, TL, empty) = res(St, tt) .
+  ceq coverEach(St, SL, TL, ('cv[Ix, Jx, G, Kx], CV))
+    = res(St2, band('_implies_[G, band(guardAt(SL, Ix), band(guardAt(TL, Jx), F1))], F2))
+    if res(St1, F1) := (if Kx == 'eq.Qid then res(St, tt) else gt(St, termAt(SL, Ix), termAt(TL, Jx)) fi)
+    /\ res(St2, F2) := coverEach(St1, SL, TL, CV) .
+  vars Ix Jx Kx : Term .
+
+  op guardAt : TermList Term -> Term .
+  eq guardAt(('el[G, T], TL), '0.Integer) = G .
+  eq guardAt(('el[G, T], TL), Ix) = guardAt(TL, int(sd(rpoNat(getName(Ix)), 1))) [owise] .
+  op termAt : TermList Term -> Term .
+  eq termAt(('el[G, T], TL), '0.Integer) = T .
+  eq termAt(('el[G, T], TL), Ix) = termAt(TL, int(sd(rpoNat(getName(Ix)), 1))) [owise] .
+
+  ---- Every present t_j covered by some cover of its column.
+  op columnsOf : TermList TermList Nat -> Term .
+  eq columnsOf(empty, CV, J) = tt .
+  eq columnsOf(('el[G, T], TL), CV, J) = band('_implies_[G, someCover(CV, int(J))], columnsOf(TL, CV, s J)) .
+  op someCover : TermList Term -> Term .
+  eq someCover(empty, Jx) = ff .
+  eq someCover(('cv[Ix, Jx, G, Kx], CV), Jx) = bor(G, someCover(CV, Jx)) .
+  eq someCover(('cv[Ix, T, G, Kx], CV), Jx) = someCover(CV, Jx) [owise] .
+
+  ---- In each row, at most one cover by equality, and none above when one by
+  ---- equality.
+  op rowsOf : TermList TermList Nat -> Term .
+  eq rowsOf(empty, CV, I) = tt .
+  eq rowsOf(('el[G, T], SL), CV, I) = band(rowOne(eqsIn(CV, int(I)), CV, int(I)), rowsOf(SL, CV, s I)) .
+  op eqsIn : TermList Term -> TermList .
+  eq eqsIn(empty, Ix) = empty .
+  eq eqsIn(('cv[Ix, Jx, G, 'eq.Qid], CV), Ix) = G, eqsIn(CV, Ix) .
+  eq eqsIn(('cv[T, Jx, G, Kx], CV), Ix) = eqsIn(CV, Ix) [owise] .
+  op gtsIn : TermList Term -> TermList .
+  eq gtsIn(empty, Ix) = empty .
+  eq gtsIn(('cv[Ix, Jx, G, 'gt.Qid], CV), Ix) = G, gtsIn(CV, Ix) .
+  eq gtsIn(('cv[T, Jx, G, Kx], CV), Ix) = gtsIn(CV, Ix) [owise] .
+  op rowOne : TermList TermList Term -> Term .
+  eq rowOne(TL, CV, Ix) = band(atMostOneOf(TL), notBoth(TL, gtsIn(CV, Ix))) .
+  op atMostOneOf : TermList -> Term .
+  eq atMostOneOf(empty) = tt .
+  eq atMostOneOf((G, TL)) = band(noneOf(G, TL), atMostOneOf(TL)) .
+  op noneOf : Term TermList -> Term .
+  eq noneOf(G, empty) = tt .
+  eq noneOf(G, (G', TL)) = band('not_['_and_[G, G']], noneOf(G, TL)) .
+  op notBoth : TermList TermList -> Term .
+  eq notBoth(empty, TL) = tt .
+  eq notBoth((G, TL), TL') = band(noneOf(G, TL'), notBoth(TL, TL')) .
+
+  ---- Strict: some present element of the first covers nothing by equality.
+  op strictOf : TermList TermList Nat -> Term .
+  eq strictOf(empty, CV, I) = ff .
+  eq strictOf(('el[G, T], SL), CV, I) = bor(band(G, 'not_[orOf(eqsIn(CV, int(I)))]), strictOf(SL, CV, s I)) .
+  op orOf : TermList -> Term .
+  eq orOf(empty) = ff .
+  eq orOf((G, TL)) = bor(G, orOf(TL)) .
+
+  ---- #(s) > #(t) (B true) or #(s) >= #(t) (B false), for all values of the
+  ---- variables: every variable as many times in s as in t at least, and s
+  ---- with more (or as many) arguments.
+  op acNum : TermList TermList Bool -> Bool .
+  eq acNum(SL, TL, B:Bool)
+    = varsCovered(rpoVarsL(TL), rpoVarsL(SL))
+      and (if B:Bool then rpoLenT(SL) > rpoLenT(TL) else rpoLenT(SL) >= rpoLenT(TL) fi) .
+  op rpoVarsL : TermList -> TermList .
+  eq rpoVarsL(empty) = empty .
+  eq rpoVarsL((V, TL)) = V, rpoVarsL(TL) .
+  eq rpoVarsL((T, TL)) = rpoVarsL(TL) [owise] .
+  op varsCovered : TermList TermList -> Bool .
+  eq varsCovered(empty, TL) = true .
+  eq varsCovered((V, TL), TL') = rpoOccursIn(V, TL') and-then varsCovered(TL, rpoRemove(V, TL')) .
+
+  op topOther : SmtCtx SmtSt OpDecl OpDecl Term Term -> SmtRes .
+  ceq topOther(ctx(M, KI, STs), St, O, O', S, T) = res(St1, band('_>_[pvar(KI[O]), pvar(KI[O'])], F1))
+    if res(St1, F1) := allGt(St, S, rpoArgs(T)) .
+
+  op topSame : SmtCtx SmtSt OpDecl Term Term -> SmtRes .
+  ceq topSame(C, St, O, S, T) = res(St2, band(F1, F2))
+    if res(St1, F1) := allGt(St, S, rpoArgs(T))
+    /\ res(St2, F2) := lexOf(C, St1, O, rpoArgs(S), rpoArgs(T)) .
+
+  ---- Define every comparison asked for, and those they ask for.
+  op saturate : SmtCtx SmtSt -> SmtSt .
+  eq saturate(C, st(IX, N, empty, D)) = st(IX, N, empty, D) .
+  ceq saturate(C, st(IX, N, ('gt[S, T], W), D))
+    = saturate(C, st(IX', N', W', ('_===_[gvar(IX['gt[S, T]]), F], D')))
+    if res(st(IX', N', W', D'), F) := defOf(C, st(IX, N, W, D), S, T) .
+
+  ------------------------------------------------------------------------------
+  ---- The problem
+  ------------------------------------------------------------------------------
+
+  ---- The executable equations, numbered: E_i and C_i defined.
+  sort SmtEq SmtEqs .
+  subsort SmtEq < SmtEqs .
+  op ei : Equation Nat -> SmtEq [ctor] .
+  op noEq : -> SmtEqs [ctor] .
+  op _&_ : SmtEqs SmtEqs -> SmtEqs [ctor assoc comm id: noEq] .
+  var  EI : SmtEqs .
+  var  E : Equation .
+
+  op indexEqs : EquationSet Nat -> SmtEqs .
+  eq indexEqs(none, _) = noEq .
+  eq indexEqs(E EqS, N) = ei(E, N) & indexEqs(EqS, s N) .
+
+  op eqsDefs : SmtCtx SmtSt SmtEqs -> SmtSt .
+  eq eqsDefs(C, St, noEq) = St .
+  ceq eqsDefs(C, St, ei(E, N) & EI) = eqsDefs(C, St1, EI) if res(St1, T) := eqDefs(C, St, E, N) .
+
+  op eqDefs : SmtCtx SmtSt EquationSet Nat -> SmtRes .
+  eq eqDefs(C, St, none, N) = res(St, int(N)) .
+  ceq eqDefs(ctx(M, KI, STs), St, (eq L = R [AtS] .) EqS, N)
+    = eqDefs(ctx(M, KI, STs), addDefs(St2, ('_===_[evar(N), F1], '_===_[cvar(N), F2])), EqS, s N)
+    if L' := rpoNorm(M, L) /\ R' := rpoNorm(M, R)
+    /\ res(St1, F1) := allGt(St, L', R')
+    /\ res(St2, F2) := anyGt(St1, R', L') .
+  ceq eqDefs(ctx(M, KI, STs), St, (ceq L = R if Cd [AtS] .) EqS, N)
+    = eqDefs(ctx(M, KI, STs), addDefs(St2, ('_===_[evar(N), F1], '_===_[cvar(N), F2])), EqS, s N)
+    if L' := rpoNorm(M, L) /\ TL' := rpoNorms(M, (R, rpoEvalTerms(Cd)))
+    /\ res(St1, F1) := allGt(St, L', TL')
+    /\ res(St2, F2) := anyGt(St1, TL', L') .
+  vars L' R' : Term .
+
+  op addDefs : SmtSt TermList -> SmtSt .
+  eq addDefs(st(IX, N, W, D), TL) = st(IX, N, W, (TL, D)) .
+
+  op nEqs : SmtRes -> Nat .
+  eq nEqs(res(_, T)) = rpoNat(getName(T)) .
+
+  ---- The index of each operator's P variable.
+  op keyIndex : OpDeclSet Nat Map{OpDecl, Nat} -> Map{OpDecl, Nat} .
+  eq keyIndex(none, _, KI) = KI .
+  eq keyIndex(O OS, N, KI) = keyIndex(OS, s N, KI # (O |-> N)) .
+
+  ---- All the P variables different.
+  op distinct : Nat -> Term .
+  eq distinct(N) = distinctFrom(N, 0) .
+  op distinctFrom : Nat Nat -> Term .
+  eq distinctFrom(N, I) = if s I >= N then tt else band(distinctWith(I, s I, N), distinctFrom(N, s I)) fi .
+  op distinctWith : Nat Nat Nat -> Term .
+  eq distinctWith(I, J, N) = if J >= N then tt else band('_=/==_[pvar(I), pvar(J)], distinctWith(I, s J, N)) fi .
+
+  ---- The lex alternatives: every permutation of each recursive operator
+  ---- with 2 to 4 arguments, neither comm nor assoc.
+  op stats : Module OpDeclSet Nat -> SmtStats .
+  eq stats(M, none, _) = noSt .
+  ceq stats(M, O OS, N)
+    = if K >= 2 and K <= 4 and not rpoACish(rpoAttrs(M, O, getOps(M)))
+      then statsPerms(O, rpoPerms(rpoUpto(K)), N) ;; stats(M, OS, N + K !)
+      else stats(M, OS, N) fi
+    if op _ : TyL -> _ [_] . := O /\ K := rpoLen(TyL) .
+
+  op _! : Nat -> Nat .
+  eq 0 ! = 1 .
+  eq (s N) ! = s N * (N !) .
+
+  op statsPerms : OpDecl RpoPerms Nat -> SmtStats .
+  eq statsPerms(O, noPerm, N) = noSt .
+  eq statsPerms(O, rpoPermL(P, Ps), N) = sst(O, P, N) ;; statsPerms(O, Ps, s N) .
+
+  ---- Exactly one alternative of each operator.
+  op oneEach : SmtStats -> Term .
+  eq oneEach(noSt) = tt .
+  ceq oneEach(sst(O, P, I) ;; STs) = band(oneOf(STs'), oneEach(rpoStRest(STs, O)))
+    if STs' := sst(O, P, I) ;; statsOf(STs, O) .
+
+  op rpoStRest : SmtStats OpDecl -> SmtStats .
+  eq rpoStRest(noSt, _) = noSt .
+  eq rpoStRest(sst(O, P, I) ;; STs, O) = rpoStRest(STs, O) .
+  eq rpoStRest(sst(O', P, I) ;; STs, O) = sst(O', P, I) ;; rpoStRest(STs, O) [owise] .
+
+  op oneOf : SmtStats -> Term .
+  eq oneOf(STs) = band(someOf(STs), atMostOne(STs)) .
+  op someOf : SmtStats -> Term .
+  eq someOf(noSt) = ff .
+  eq someOf(sst(O, P, I) ;; STs) = bor(lvar(I), someOf(STs)) .
+  op atMostOne : SmtStats -> Term .
+  eq atMostOne(noSt) = tt .
+  eq atMostOne(sst(O, P, I) ;; STs) = band(noneWith(I, STs), atMostOne(STs)) .
+  op noneWith : Nat SmtStats -> Term .
+  eq noneWith(I, noSt) = tt .
+  eq noneWith(I, sst(O, P, J) ;; STs) = band('not_['_and_[lvar(I), lvar(J)]], noneWith(I, STs)) .
+
+  ---- Sums of the E_i and C_i: how many equations proved, contradicted.
+  op sumOf : String Nat -> Term .
+  eq sumOf(Str:String, 0) = int(0) .
+  eq sumOf(Str:String, s N) = '_+_['_?_:_[smtVar(Str:String, N, "Boolean"), int(1), int(0)], sumOf(Str:String, N)] .
+
+  ---- Every E_i.
+  op allE : Nat -> Term .
+  eq allE(0) = tt .
+  eq allE(s N) = band(evar(N), allE(N)) .
+
+  ------------------------------------------------------------------------------
+  ---- Solving
+  ------------------------------------------------------------------------------
+
+  ---- The problem of the flattened module M: the formula, the context, the
+  ---- number of equations.
+  sort SmtProblem .
+  op problem : Term SmtCtx Nat SmtEqs -> SmtProblem [ctor] .
+
+  op smtProblem : Module -> SmtProblem .
+  ceq smtProblem(M)
+    = problem(band(bandL(D), band(distinct(rpoCount(OS)), oneEach(STs))), ctx(M, KI, STs), N, EI)
+    if OS := rpoPending(M, getOps(M))
+    /\ KI := keyIndex(OS, 0, noNum)
+    /\ STs := stats(M, rpoRecursive(M, getEqs(M)), 0)
+    /\ EI := indexEqs(removeNonExec(getEqs(M)), 0)
+    /\ St := eqsDefs(ctx(M, KI, STs), st(noIdx, 0, empty, empty), EI)
+    /\ N := rpoNEqs(removeNonExec(getEqs(M)))
+    /\ st(IX, N', empty, D) := saturate(ctx(M, KI, STs), St) .
+
+  ---- The constraint to read the order from: every equation proved if
+  ---- possible; otherwise the least number of contradicted equations, then
+  ---- the most proved.
+  op goal : Term Nat -> Term .
+  ceq goal(F, N) = if sat(G) then G else bestOf(F, N, leastC(F, N, 0)) fi
+    if G := band(F, allE(N)) .
+
+  op leastC : Term Nat Nat -> Nat .
+  eq leastC(F, N, K) = if K >= N or-else sat(band(F, '_<=_[sumOf("C", N), int(K)])) then K else leastC(F, N, s K) fi .
+
+  op bestOf : Term Nat Nat -> Term .
+  ceq bestOf(F, N, K) = band(F1, '_>=_[sumOf("E", N), int(mostE(F1, N, 0, N))])
+    if F1 := band(F, '_<=_[sumOf("C", N), int(K)]) .
+
+  ---- The greatest m in [Lo, Hi] with F and sum(E) >= m satisfiable (F with
+  ---- Lo is).
+  op mostE : Term Nat Nat Nat -> Nat .
+  ceq mostE(F, N, Lo, Hi)
+    = if Lo >= Hi then Lo
+      else (if sat(band(F, '_>=_[sumOf("E", N), int(Mid)])) then mostE(F, N, Mid, Hi) else mostE(F, N, Lo, sd(Mid, 1)) fi) fi
+    if Mid := (Lo + Hi + 1) quo 2 .
+
+  ---- The order read off, under the learned constraints X: the statuses,
+  ---- then the precedence.
+  op smtOrder : SmtProblem Term -> Module .
+  ceq smtOrder(problem(F, ctx(M, KI, STs), N, EI), X)
+    = readOrder(readStats(M, STs, G), G', rpoPrefOrder(M, rpoPending(M, getOps(M))), KI, 0, noNum)
+    if G := goal(band(F, X), N)
+    /\ G' := fixStats(STs, G) .
+  var  X : Term .
+
+  ---- The search, with refinement: the encoding compares associative and
+  ---- commutative terms as multisets, which Rubio's AC-RPO (in the
+  ---- transformer's check) may not agree with. After each order, every
+  ---- equation that the check does not prove gets the constraint "E_i only
+  ---- with another precedence among its operators", and every equation it
+  ---- contradicts "C_i with this one"; the problem is solved again, at most
+  ---- smtRounds times, and the best order (by the check's score) is kept.
+  op smtRounds : -> Nat .
+  eq smtRounds = 10 .
+
+  op smtSolve : Module -> Module .
+  ceq smtSolve(M) = refine(P0, tt, empty, 0, smtOrder(P0, tt)) if P0 := smtProblem(M) .
+  var  P0 : SmtProblem .
+
+  op refine : SmtProblem Term TermList Nat Module -> Module .
+  ceq refine(P0, X, CL, K, M)
+    = if Fr == none or-else K >= smtRounds or-else NL == empty then M
+      else refine2(P0, band(X, bandL(NL)), (CL, NL), s K, M) fi
+    if Fr := rpoFailsBy(rpoNuitp, M) /\ Cr := rpoContraBy(rpoNuitp, M, Fr)
+    /\ NL := newOnly(learned(P0, M, Fr, Cr), CL) .
+  vars Fr Cr : EquationSet .
+  vars CL NL : TermList .
+
+  op refine2 : SmtProblem Term TermList Nat Module -> Module .
+  ceq refine2(P0, X, CL, K, M) = refine(P0, X, CL, K, rpoKeepBetter(rpoNuitp, M', M))
+    if M' := smtOrder(P0, X) .
+  var  M' : Module .
+
+  ---- The terms of the first list that are not in the second.
+  op newOnly : TermList TermList -> TermList .
+  eq newOnly(empty, CL) = empty .
+  eq newOnly((T, TL), CL) = (if rpoOccursIn(T, CL) then empty else T fi), newOnly(TL, CL) .
+
+  op rpoOccursIn : Term TermList -> Bool .
+  eq rpoOccursIn(T, (T, TL)) = true .
+  eq rpoOccursIn(T, (T':Term, TL)) = rpoOccursIn(T, TL) [owise] .
+  eq rpoOccursIn(T, empty) = false .
+
+  ---- The learned constraints of the equations not proved (Fr) and
+  ---- contradicted (Cr) by M.
+  op learned : SmtProblem Module EquationSet EquationSet -> TermList .
+  eq learned(problem(F, C, N, noEq), M, Fr, Cr) = empty .
+  ceq learned(problem(F, ctx(M', KI, STs), N, ei(E, I) & EI), M, Fr, Cr)
+    = (if E in Fr then '_implies_[evar(I), 'not_[R]] else empty fi,
+       if E in Cr then '_implies_[R, cvar(I)] else empty fi,
+       learned(problem(F, ctx(M', KI, STs), N, EI), M, Fr, Cr))
+    if R := orderOn(smtOpsOfEq(M', E), smtOpsOfEq(M', E), KI, rpoNumsOf(M)) .
+  var  OS' : OpDeclSet .
+
+  op _in_ : Equation EquationSet -> Bool .
+  eq E in E EqS = true .
+  eq E in EqS = false [owise] .
+
+  ---- The operators of an equation (keys as smtKey gives them).
+  op smtOpsOfEq : Module Equation -> OpDeclSet .
+  eq smtOpsOfEq(M, (eq L = R [AtS] .)) = smtOpsOf(M, (L, R)) .
+  eq smtOpsOfEq(M, (ceq L = R if Cd [AtS] .)) = smtOpsOf(M, (L, R, rpoCondTerms(Cd))) .
+
+  op smtOpsOf : Module TermList -> OpDeclSet .
+  eq smtOpsOf(M, empty) = none .
+  eq smtOpsOf(M, (V, TL)) = smtOpsOf(M, TL) .
+  eq smtOpsOf(M, (C:Constant, TL)) = smtKey(M, C:Constant) smtOpsOf(M, TL) .
+  eq smtOpsOf(M, (Q:Qid[NTL:NeTermList], TL)) = smtKey(M, Q:Qid[NTL:NeTermList]) smtOpsOf(M, (NTL:NeTermList, TL)) .
+
+  ---- The precedence among the operators OS in NM, as a formula.
+  op orderOn : OpDeclSet OpDeclSet Map{OpDecl, Nat} Map{OpDecl, Nat} -> Term .
+  eq orderOn(none, _, KI, NM) = tt .
+  eq orderOn(O OS, OS', KI, NM) = band(orderWith(O, OS', KI, NM), orderOn(OS, OS', KI, NM)) .
+  op orderWith : OpDecl OpDeclSet Map{OpDecl, Nat} Map{OpDecl, Nat} -> Term .
+  eq orderWith(O, none, KI, NM) = tt .
+  eq orderWith(O, O' OS, KI, NM)
+    = band(if O =/= O' and-then rpoNum(NM, O) > rpoNum(NM, O') then '_>_[pvar(KI[O]), pvar(KI[O'])] else tt fi,
+           orderWith(O, OS, KI, NM)) .
+
+  ---- Each status in turn: its first alternative that keeps G satisfiable.
+  ---- readStats sets them on M; fixStats adds them to G.
+  op readStats : Module SmtStats Term -> Module .
+  eq readStats(M, noSt, G) = M .
+  ceq readStats(M, sst(O, P, I) ;; STs, G)
+    = readStats(rpoSetOps(M, rpoSetLex(M, getOps(M), O, P')), rpoStRest(STs, O), band(G, lvar(I')))
+    if sst(O, P', I') := firstSat(sst(O, P, I) ;; statsOf(STs, O), G) .
+  var  P' : NatList .
+  var  I' : Nat .
+
+  op firstSat : SmtStats Term -> SmtStat .
+  eq firstSat(sst(O, P, I) ;; STs, G) = if STs == noSt or-else sat(band(G, lvar(I))) then sst(O, P, I) else firstSat(STs, G) fi .
+
+  op fixStats : SmtStats Term -> Term .
+  eq fixStats(noSt, G) = G .
+  ceq fixStats(sst(O, P, I) ;; STs, G) = fixStats(rpoStRest(STs, O), band(G, lvar(I')))
+    if sst(O, P', I') := firstSat(sst(O, P, I) ;; statsOf(STs, O), G) .
+
+  ---- The operators in RPO's numbering order (rpoBefore: class, predicates,
+  ---- given number, name).
+  sort SmtOps .
+  op noOps : -> SmtOps [ctor] .
+  op ol : OpDecl SmtOps -> SmtOps [ctor] .
+  vars Os Os' : SmtOps .
+
+  op rpoPrefOrder : Module OpDeclSet -> SmtOps .
+  eq rpoPrefOrder(M, OS) = sortOps(M, OS, rpoGiven(M, getOps(M), noNum), noOps) .
+  op sortOps : Module OpDeclSet Map{OpDecl, Nat} SmtOps -> SmtOps .
+  eq sortOps(M, none, GM, Os) = Os .
+  eq sortOps(M, O OS, GM, Os) = sortOps(M, OS, GM, insOp(M, O, GM, Os)) .
+  op insOp : Module OpDecl Map{OpDecl, Nat} SmtOps -> SmtOps .
+  eq insOp(M, O, GM, noOps) = ol(O, noOps) .
+  eq insOp(M, O, GM, ol(O', Os))
+    = if rpoBefore(M, O, O', GM) then ol(O, ol(O', Os)) else ol(O', insOp(M, O, GM, Os)) fi .
+
+  op delOp : OpDecl SmtOps -> SmtOps .
+  eq delOp(O, noOps) = noOps .
+  eq delOp(O, ol(O', Os)) = if O == O' then Os else ol(O', delOp(O, Os)) fi .
+
+  ---- The precedence bottom-up: the next operator is the first of the
+  ---- remaining ones (in RPO's order) that can be below all the others.
+  op readOrder : Module Term SmtOps Map{OpDecl, Nat} Nat Map{OpDecl, Nat} -> Module .
+  eq readOrder(M, G, noOps, KI, N, NM) = rpoSetOps(M, rpoAnnotate(M, getOps(M), NM)) .
+  ceq readOrder(M, G, Os, KI, N, NM)
+    = readOrder(M, band(G, F), delOp(O, Os), KI, s N, NM # (O |-> N))
+    if Os =/= noOps /\ O := lowest(G, Os, Os, KI) /\ F := belowAll(O, Os, KI) .
+
+  op lowest : Term SmtOps SmtOps Map{OpDecl, Nat} -> OpDecl .
+  eq lowest(G, ol(O, noOps), Os', KI) = O .
+  ceq lowest(G, ol(O, Os), Os', KI) = if sat(band(G, belowAll(O, Os', KI))) then O else lowest(G, Os, Os', KI) fi
+    if Os =/= noOps .
+
+  op belowAll : OpDecl SmtOps Map{OpDecl, Nat} -> Term .
+  eq belowAll(O, noOps, KI) = tt .
+  eq belowAll(O, ol(O', Os), KI)
+    = if O == O' then belowAll(O, Os, KI) else band('_<_[pvar(KI[O]), pvar(KI[O'])], belowAll(O, Os, KI)) fi .
+
+  ---- The search: from the flattened module with ctor made to agree, as RPO.
+  op smtSearch : Module -> Module .
+  eq smtSearch(M) = smtSolve(rpoSetOps(M, rpoCtorAgree(getOps(M)))) .
+endfm
+
+fmod SMT-RPO is
+  inc SMT-RPO-CORE .
+  vars M FM : Module .
+
+  ---- The top call computes the order with the solver; the imports are
+  ---- transformed by RPO's recursive calls, RPO('%rpo Q)[import].
+  op smtRpo : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
+    -> ModuleResult .
+  ceq smtRpo(M, nil, _, _, _, _)
+    = {nil, warning("SMT-RPO cannot transform a module that imports a module expression "
+         + "with bound parameters; apply it to an instance.")}
+    if rpoBoundImports(M) .
+  ceq smtRpo(M, nil, _, _, _, FM) = rpoOutcome(rpoNuitp, FM':Module, rpoStructured(M, FM, getOps(FM')))
+    if not rpoBoundImports(M) /\ rpoSupported(FM) /\ FM' := smtSearch(FM) .
+  ceq smtRpo(_, nil, _, _, _, FM) = {nil, rpoUnsupportedMsg(FM)} if not rpoSupported(FM) .
+  eq smtRpo(_, _, _, _, _, _) = {nil, warning("SMT-RPO expects one module and no options.")} [owise] .
+endfm

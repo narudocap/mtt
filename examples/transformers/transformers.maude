@@ -1,0 +1,57 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude transformers.maude
+---- The transformers of termination.py, one at a time.
+load ../../id-remove.maude
+load ../../unravel.maude
+load ../../mb2os.maude
+load ../../os2u.maude
+
+set include BOOL off .
+
+---- UNRAVEL: a matching condition binds Q, which the right side uses.
+fmod DIV is
+  sort Nat .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op half : Nat -> Nat .
+  vars N Q : Nat .
+  eq half(0) = 0 .
+  eq half(s 0) = 0 .
+  ceq half(s s N) = s Q if Q := half(N) .
+endfm
+make DIV-U is UNRAVEL[DIV] endm
+show all DIV-U .
+
+---- MB2OS: a membership gives the sort Even.
+fmod EVEN is
+  sorts Even Nat .
+  subsort Even < Nat .
+  op 0 : -> Even [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op half : Even -> Nat .
+  var E : Even .
+  mb s s E : Even .
+  eq half(0) = 0 .
+  eq half(s s E) = s half(E) .
+endfm
+make EVEN-MB is MB2OS[EVEN] endm
+show all EVEN-MB .
+
+---- OS2U: the sorts go into the names of the operators.
+fmod NLIST is
+  sorts Nat List .
+  subsort Nat < List .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op nil : -> List [ctor] .
+  op _;_ : List List -> List [ctor assoc id: nil] .
+  op len : List -> Nat .
+  var N : Nat .
+  var L : List .
+  eq len(nil) = 0 .
+  eq len(N ; L) = s len(L) .
+endfm
+make NLIST-ID is ID-REMOVE[NLIST] endm
+show all NLIST-ID .
+make NLIST-U is OS2U[NLIST-ID] endm
+show all NLIST-U .
+quit

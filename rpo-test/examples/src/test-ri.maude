@@ -1,0 +1,17 @@
+set include BOOL off .
+---- from the book All About Maude
+---- from the Maude Manual
+---- by the Maude team
+
+load smt
+
+fmod TEST-RI is
+  protecting REAL-INTEGER .
+  vars W X Y Z : Boolean .
+  vars I J K L : Integer .
+  vars P Q R S : Real .
+endfm
+
+
+
+

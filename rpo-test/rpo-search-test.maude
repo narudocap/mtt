@@ -1,0 +1,170 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-test/rpo-search-test.maude
+---- The search of RPO (the encoding, the goal, the order read off in the
+---- preference order) on the examples of the MTT 2.0 report (mtt-docs, latex/), with the
+---- exact results the document gives: EVEN-ODD, the lex status of three
+---- arguments, SWAP-REN (no order), the running example, an AC problem
+---- that only Rubio's AC-RPO proves (TPDB AC12), and QUICKSORT. Every
+---- result true. Replaces smt-rpo-test.maude and fc-rpo-test.maude (in
+---- ../oldies/).
+---- Policy: ../tests/TESTING.md
+
+load specs/quicksort.maude
+load ../rpo.maude
+load rpo-test-lib.maude
+
+fmod SEARCH-TEST is
+  pr RPO .
+  ---- The number of operator F (of result sort S) in module Q.
+  op num : Qid Qid Sort -> Nat .
+  eq num(Q:Qid, F:Qid, S:Sort) = numOf(F, S, getOps(upModule(Q, true))) .
+  op numOf : Qid Sort OpDeclSet -> Nat .
+  eq numOf(F:Qid, S:Sort, (op F : _ -> S [rpo(N:Nat) _] .) _) = N .
+  ---- The numbers of the operators of a list, in that order.
+  op nums : Qid QidList -> NatList .
+  eq nums(Q:Qid, nil) = nil .
+  eq nums(Q:Qid, F:Qid QL:QidList) = numByName(F, getOps(upModule(Q, true))) nums(Q, QL) .
+  op numByName : Qid OpDeclSet -> Nat .
+  eq numByName(F:Qid, (op F : _ -> _ [rpo(N:Nat) _] .) _) = N .
+  ---- The flattened module found by the search, and the transformer's result.
+  op found : Qid -> Module .
+  eq found(Q:Qid) = rpoSearch(upModule(Q, true)) .
+  op result : Qid -> ModuleResult .
+  eq result(Q:Qid) = rpo(upModule(Q, false), nil, empty, nil, empty, upModule(Q, true)) .
+  op msgs : ModuleResult -> SystemMsgList .
+  eq msgs({_, ML:SystemMsgList}) = ML .
+endfm
+
+---- EVEN-ODD (Section "The encoding"): every equation proved, with s above
+---- even and odd; read off in the preference order: False 0, True 1, 0 2,
+---- even 3, odd 4, s 5.
+fmod EVEN-ODD is
+  sorts Nat Bool .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  ops True False : -> Bool [ctor] .
+  ops even odd : Nat -> Bool .
+  var N : Nat .
+  eq [e0] : even(0) = True .
+  eq [e1] : even(s N) = odd(N) .
+  eq [e2] : odd(0) = False .
+  eq [e3] : odd(s N) = even(N) .
+endfm
+make EVEN-ODD-RPO is RPO[EVEN-ODD] endm
+red in RPO-TEST : checkRpo(upModule('EVEN-ODD-RPO, true)) .
+red in SEARCH-TEST : nums('EVEN-ODD-RPO, 'False 'True '0 'even 'odd 's_) == 0 1 2 3 4 5 .
+
+---- A lex status of three arguments: the third must come before the first;
+---- the first such status, in the order of the permutations, is ( 2 3 1 ).
+fmod LEX3 is
+  sort Nat .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op f : Nat Nat Nat -> Nat .
+  vars X Y Z : Nat .
+  eq f(X, s Y, s Z) = f(s X, s Y, Z) .
+endfm
+make LEX3-RPO is RPO[LEX3] endm
+red in RPO-TEST : checkRpo(upModule('LEX3-RPO, true)) .
+red in RPO : rpoStatus(upModule('LEX3-RPO, true), rpoKey(upModule('LEX3-RPO, true), op 'f : 'Nat 'Nat 'Nat -> 'Nat [none] .)) == 2 3 1 .
+
+---- SWAP-REN: every total precedence contradicts push or ren; the best
+---- order (n 0, r 1, sw 2) proves push and contradicts ren, so no order is
+---- given, and the warning names ren.
+fmod SWAP-REN is
+  sort S .
+  ops sw n r : S -> S .
+  var X : S .
+  eq [push]: sw(n(X)) = n(sw(X)) .
+  eq [ren]: r(n(X)) = n(r(sw(X))) .
+endfm
+red in SEARCH-TEST : rpoScore(rpoNuitp, found('SWAP-REN)) == 1 1 .
+red in SEARCH-TEST : getOps(found('SWAP-REN))
+  == (op 'n : 'S -> 'S [rpo(0)] . op 'r : 'S -> 'S [rpo(1)] . op 'sw : 'S -> 'S [rpo(2)] .) .
+red in SEARCH-TEST : result('SWAP-REN)
+  == {nil, warning("RPO: no order given: the best order found contradicts this equation (r > l, or a condition above l), which no extension of it can orient:")
+           advisory("  [ren] r(n(X:S)) = n(r(sw(X:S)))")} .
+
+---- The running example of the MTT 2.0 report (mtt-docs, latex/) (Example "Our running
+---- example"; examples/rpo/rpo-nat-ac.maude): every equation proved, pred's
+---- after unraveling (its fresh operator U1-NAT-AC gets 14, and is not in
+---- the result); the numbers of the table of Example "The result".
+set include BOOL off .
+fmod BOOL-EX is
+  sort Bool .
+  op False : -> Bool [ctor rpo 1] .
+  op True : -> Bool [ctor rpo 2] .
+  op _or_ : Bool Bool -> Bool [assoc comm rpo 4] .
+  op _and_ : Bool Bool -> Bool [assoc comm rpo 5] .
+  op not : Bool -> Bool [rpo 6] .
+  var X : Bool .
+  eq X or True = True .         eq X or False = X .
+  eq X and True = X .           eq X and False = False .
+  eq not(True) = False .        eq not(False) = True .
+endfm
+
+fmod NAT-AC is
+  pr BOOL-EX .
+  sorts NzNat Nat .
+  subsort NzNat < Nat .
+  op 0 : -> Nat [ctor rpo 0] .
+  op s_ : Nat -> NzNat [ctor rpo 3] .
+  op _+_ : Nat Nat -> Nat [assoc comm id: 0 rpo 11] .
+  op _+_ : NzNat Nat -> NzNat [ditto] .
+  op _<=_ : Nat Nat -> Bool [rpo 7] .
+  ops even odd : Nat -> Bool .
+  op double : Nat -> Nat [rpo 10] .
+  op sum : Nat Nat -> Nat [rpo 13] .
+  op ack : Nat Nat -> Nat [rpo 14 metadata "lex ( 2 1 )"] .
+  op max : Nat Nat -> Nat .
+  op dist : Nat Nat -> Nat [comm] .
+  op pred : Nat -> Nat .
+  vars M N : Nat .
+  eq s M + N = s (M + N) .
+  eq 0 <= N = True .
+  eq s M <= 0 = False .
+  eq s M <= s N = M <= N .
+  eq even(0) = True .            eq odd(0) = False .
+  eq even(s N) = odd(N) .        eq odd(s N) = even(N) .
+  eq double(0) = 0 .
+  eq double(s N) = s s double(N) .
+  eq double(N) + M = N + N + M .
+  eq sum(M, 0) = M .
+  eq sum(M, s N) = sum(M + s N, N) .
+  eq ack(0, N) = s N .
+  eq ack(s M, 0) = ack(M, s 0) .
+  eq ack(s M, s N) = ack(M, ack(s M, N)) .
+  ceq max(M, N) = N if M <= N = True .
+  ceq max(M, N) = M if M <= N = False .
+  eq dist(N, 0) = N .
+  eq dist(s M, s N) = dist(M, N) .
+  ceq pred(N) = M if s M := N .
+endfm
+make NAT-AC-RPO is RPO[NAT-AC] endm
+red in RPO-TEST : sameExceptRpo(upModule('NAT-AC, true), upModule('NAT-AC-RPO, true)) .
+red in SEARCH-TEST : nums('NAT-AC-RPO, '0 'False 'True '_or_ '_and_ 'not '_<=_ 'even 'odd 's_ '_+_ 'double 'sum 'ack 'dist 'max 'pred)
+  == 0 1 2 3 4 5 6 7 8 9 10 11 12 13 15 16 17 .
+red in RPO : rpoStatus(upModule('NAT-AC-RPO, true), rpoKey(upModule('NAT-AC-RPO, true), op 'sum : 'Nat 'Nat -> 'Nat [none] .)) == 2 1 .
+red in RPO : rpoStatus(upModule('NAT-AC-RPO, true), rpoKey(upModule('NAT-AC-RPO, true), op 'ack : 'Nat 'Nat -> 'Nat [none] .)) == 1 2 .
+red in RPO : rpoFailsBy(rpoNuitp, upModule('NAT-AC-RPO, true)) == (ceq 'pred['N:Nat] = 'M:Nat if 's_['M:Nat] := 'N:Nat [none] .) .
+red in SEARCH-TEST : msgs(result('NAT-AC))
+  == advisory("RPO: 1 conditional equation(s) with variables bound by matching conditions were unraveled (UNRAVEL) before searching for the order, which is judged on the unraveled equations; their fresh operators are not in the result, and get the numbers U1-NAT-AC 14") .
+
+---- An AC equation that only Rubio's AC-RPO proves, with h above f (TPDB
+---- AProVE_AC_04/AC12): the multiset comparison would reject that order.
+fmod AC12 is
+  sort S .
+  op f : S S -> S [assoc comm] .
+  ops g h : S -> S .
+  vars Vx Vy : S .
+  eq f(g(f(h(Vx), Vx)), Vx) = f(h(Vx), f(Vx, Vx)) .
+  eq f(h(Vx), g(Vx)) = f(g(h(Vx)), Vx) .
+  eq f(g(h(Vx)), f(Vx, f(Vx, Vy))) = f(g(f(h(Vx), Vy)), Vx) .
+  eq f(g(g(Vx)), Vx) = f(g(Vx), g(Vx)) .
+endfm
+make AC12-RPO is RPO[AC12] endm
+red in RPO-TEST : checkRpo(upModule('AC12-RPO, true)) .
+
+---- QUICKSORT: every order contradicts the three quicksort equations.
+red in SEARCH-TEST : rpoScore(rpoNuitp, found('QUICKSORT)) == 3 3 .
+
+quit

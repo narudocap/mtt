@@ -1,0 +1,158 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-test/rpo-ties-test.maude
+---- Equivalent operators (the same rpo number for different free
+---- operators): RPO gives them only when they prove more equations than
+---- every total precedence, contradicting no more (SWAP-REN, in
+---- rpo-search-test.maude, keeps its total precedence and no order); both checks (RPO's own, rpoGt, and the copy of NuITP's,
+---- rpnTiedGt) compare equivalent operators as the same head, by the status
+---- they share. Every result true.
+---- Policy: ../tests/TESTING.md
+
+load ../rpo.maude
+load rpo-test-lib.maude
+
+fmod TIES-TEST is
+  pr RPO .
+  ---- The numbers of the operators of a list, in that order.
+  op nums : Qid QidList -> NatList .
+  eq nums(Q:Qid, nil) = nil .
+  eq nums(Q:Qid, F:Qid QL:QidList) = numByName(F, getOps(upModule(Q, true))) nums(Q, QL) .
+  op numByName : Qid OpDeclSet -> Nat .
+  eq numByName(F:Qid, (op F : _ -> _ [rpo(N:Nat) _] .) _) = N .
+  op result : Qid -> ModuleResult .
+  eq result(Q:Qid) = rpo(upModule(Q, false), nil, empty, nil, empty, upModule(Q, true)) .
+  op msgs : ModuleResult -> SystemMsgList .
+  eq msgs({_, ML:SystemMsgList}) = ML .
+endfm
+
+---- f and g above s (f(0) = s(0), g(0) = s(0)), and each of f(s N) = g(N),
+---- g(s N) = f(N) needs its left operator at least the right one: no total
+---- precedence proves all four, f and g equivalent do (unary: {s N} > {N}).
+fmod TIE-FG is
+  sort Nat .
+  op 0 : -> Nat [ctor] .
+  op s : Nat -> Nat [ctor] .
+  ops f g : Nat -> Nat .
+  var N : Nat .
+  eq [f0] : f(0) = s(0) .
+  eq [g0] : g(0) = s(0) .
+  eq [fs] : f(s(N)) = g(N) .
+  eq [gs] : g(s(N)) = f(N) .
+endfm
+make TIE-FG-RPO is RPO[TIE-FG] endm
+red in RPO-TEST : checkRpo(upModule('TIE-FG-RPO, true)) .
+red in RPO : rpoFails(upModule('TIE-FG-RPO, true)) == none .
+red in TIES-TEST : nums('TIE-FG-RPO, '0 's 'f 'g) == 0 1 2 2 .
+---- NuITP's set module rejects equal numbers for different operators.
+red in RPO-TEST : checkPrecedence(upModule('TIE-FG-RPO, true)) == false .
+---- The advisory naming the equivalent operators.
+red in TIES-TEST : msgs(result('TIE-FG)) == advisory("RPO: no total precedence proves as many equations; the order makes some free operators equivalent (the same rpo number): f 2 g 2. NuITP's set module requires different numbers, and MTA breaks ties by its order of the operators: only RPO's check accepts this order.") .
+
+---- Two arguments, lex statuses (the identity: f and g are not recursive),
+---- as many arguments: [s X, Y] > [X, Y] and [X, s Y] > [X, Y].
+fmod TIE-LEX is
+  sort Nat .
+  op 0 : -> Nat [ctor] .
+  op s : Nat -> Nat [ctor] .
+  ops f g : Nat Nat -> Nat .
+  vars X Y : Nat .
+  eq f(0, Y) = s(Y) .
+  eq g(Y, 0) = s(Y) .
+  eq f(s(X), Y) = g(X, Y) .
+  eq g(X, s(Y)) = f(X, Y) .
+endfm
+make TIE-LEX-RPO is RPO[TIE-LEX] endm
+red in RPO-TEST : checkRpo(upModule('TIE-LEX-RPO, true)) .
+red in RPO : rpoFails(upModule('TIE-LEX-RPO, true)) == none .
+red in TIES-TEST : nums('TIE-LEX-RPO, '0 's 'f 'g) == 0 1 2 2 .
+
+---- A total precedence when one proves every equation: EVEN-ODD (s above even
+---- and odd), no equal numbers, no advisory.
+fmod TIE-EVEN-ODD is
+  sorts Nat Bool .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  ops True False : -> Bool [ctor] .
+  ops even odd : Nat -> Bool .
+  var N : Nat .
+  eq even(0) = True .
+  eq even(s N) = odd(N) .
+  eq odd(0) = False .
+  eq odd(s N) = even(N) .
+endfm
+make TIE-EVEN-ODD-RPO is RPO[TIE-EVEN-ODD] endm
+red in TIES-TEST : nums('TIE-EVEN-ODD-RPO, 'False 'True '0 'even 'odd 's_) == 0 1 2 3 4 5 .
+red in TIES-TEST : msgs(result('TIE-EVEN-ODD)) == nil .
+
+---- The checks on given attributes. f and g equivalent with the multiset
+---- status: {s X, Y} > {Y, X}.
+fmod TIE-MUL is
+  sort Nat .
+  op 0 : -> Nat [ctor rpo 0] .
+  op s : Nat -> Nat [ctor rpo 1] .
+  ops f g : Nat Nat -> Nat [rpo 2 metadata "mul"] .
+  vars X Y : Nat .
+  eq f(s(X), Y) = g(Y, X) .
+  eq g(s(X), Y) = f(Y, X) .
+endfm
+red in RPO-TEST : checkRpo(upModule('TIE-MUL, true)) .
+red in RPO : rpoFails(upModule('TIE-MUL, true)) == none .
+
+---- The same with lex statuses (the identity): s X and Y incomparable.
+fmod TIE-MUL-LEX is
+  sort Nat .
+  op 0 : -> Nat [ctor rpo 0] .
+  op s : Nat -> Nat [ctor rpo 1] .
+  ops f g : Nat Nat -> Nat [rpo 2] .
+  vars X Y : Nat .
+  eq f(s(X), Y) = g(Y, X) .
+  eq g(s(X), Y) = f(Y, X) .
+endfm
+red in RPO-TEST : checkRpo(upModule('TIE-MUL-LEX, true)) == false .
+red in RPO : rpoFails(upModule('TIE-MUL-LEX, true)) =/= none .
+
+---- Different statuses (mul and lex, two arguments each): not compared.
+fmod TIE-MIXED is
+  sort Nat .
+  op 0 : -> Nat [ctor rpo 0] .
+  op s : Nat -> Nat [ctor rpo 1] .
+  op f : Nat Nat -> Nat [rpo 2 metadata "mul"] .
+  op g : Nat Nat -> Nat [rpo 2] .
+  vars X Y : Nat .
+  eq f(s(X), Y) = g(X, Y) .
+endfm
+red in RPO-TEST : checkRpo(upModule('TIE-MIXED, true)) == false .
+red in RPO : rpoFails(upModule('TIE-MIXED, true)) =/= none .
+
+---- An AC operator above equivalent ones: NuITP's copy (Rubio's AC-RPO)
+---- compares f(s X) with g(X) as the same head.
+fmod TIE-AC is
+  sort Nat .
+  op 0 : -> Nat [ctor rpo 0] .
+  op s : Nat -> Nat [ctor rpo 1] .
+  ops f g : Nat -> Nat [rpo 2] .
+  op _+_ : Nat Nat -> Nat [assoc comm rpo 3] .
+  vars X Y : Nat .
+  eq f(s(X)) + Y = g(X) + Y .
+endfm
+red in RPO-TEST : checkRpo(upModule('TIE-AC, true)) .
+
+---- Operators with axioms or unities are never equivalent.
+red in RPO : rpoTieable(upModule('TIE-AC, true), op '_+_ : '`[Nat`] '`[Nat`] -> '`[Nat`] [none] .) == false .
+red in RPO : rpoTieable(upModule('TIE-AC, true), op 'f : '`[Nat`] -> '`[Nat`] [none] .) .
+
+---- Unities stay below every other operator, whatever the numbers: with e
+---- (the identity of _+_) above c, X:NzS > e (NuITP's case of a variable
+---- against a unity) would not be stable (X := c), and these two equations
+---- loop. The second one is rejected.
+fmod UNITY-LOW is
+  sorts NzS S .
+  subsort NzS < S .
+  op e : -> S [rpo 5] .
+  op c : -> NzS [ctor rpo 1] .
+  op _+_ : S S -> S [assoc comm id: e rpo 3] .
+  op g : S -> S [rpo 10] .
+  var X : NzS .
+  eq g(X) = g(e) .
+  eq g(e) = g(c) .
+endfm
+red in RPO-TEST : rpoFailures(upModule('UNITY-LOW, true)) == (eq 'g['e.S] = 'g['c.NzS] [none] .) .

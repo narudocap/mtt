@@ -1,0 +1,52 @@
+set include BOOL off .
+---- from the book All About Maude
+---- from the Maude Manual
+---- by the Maude team
+
+load socket.maude
+
+omod FACTORIAL-SERVER is
+  inc SOCKET .
+  pr CONVERSION .
+
+  op _! : Nat -> NzNat .
+  eq 0 ! = 1 .
+  eq (s N) ! = (s N) * (N !) .
+
+  class Server .
+  op aServer : -> Oid .
+
+  vars O LISTENER CLIENT : Oid .
+  var  N : Nat .
+  vars IP DATA S : String .
+
+  rl [createdSocket] :
+    < O : Server | > createdSocket(O, socketManager, LISTENER)
+    => < O : Server | > acceptClient(LISTENER, O) .
+
+  rl [acceptedClient] :
+    < O : Server | > acceptedClient(O, LISTENER, IP, CLIENT)
+    => < O : Server | > receive(CLIENT, O)
+       acceptClient(LISTENER, O) .
+
+  rl [received] :
+    < O : Server | > received(O, CLIENT, DATA)
+    => < O : Server | >
+       send(CLIENT, O, string(rat(DATA, 10)!, 10)) .
+
+  rl [sent] :
+    < O : Server | > sent(O, CLIENT)
+    => < O : Server | > closeSocket(CLIENT, O) .
+
+  rl [closedSocket] :
+    < O : Server | > closedSocket(O, CLIENT, S)
+    => < O : Server | > .
+endom
+
+***(
+Maude> erew <>
+            < aServer : Server | none >
+            createServerTcpSocket(socketManager, aServer, 8811, 5) .
+erewrite in FACTORIAL-SERVER : <> < aServer : Server | none >
+    createServerTcpSocket(socketManager, aServer, 8811, 5) .
+)

@@ -1,0 +1,20 @@
+set include BOOL off .
+---- from the book All About Maude
+---- from the Maude Manual
+---- by the Maude team
+
+fmod IEP-TEST is
+  including INITIAL-EQUALITY-PREDICATE .
+  sort S .
+  ops a b c 1 : -> S .
+  op __ : S S -> S [assoc] .
+  op _+_ : S S -> S [assoc comm] .
+  op s : S S -> S [comm] .
+  op j : S S -> S .
+  op f : S S -> S [assoc comm id: 1] .
+  op i : S -> S [iter] .
+  ops g h p : S -> S .
+  var A B C D E W X Y Z : S .
+  eq p(X) = g(h(X)) .
+endfm
+

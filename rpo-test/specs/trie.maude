@@ -1,0 +1,67 @@
+---- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch12-tries/trie.maude (strip-specs.py).
+---- Nipkow Ch.12 Binary tries — NuITP 1.0
+---- A binary trie is a set of lists of booleans. False descends to the left
+---- child and True to the right. A node records whether the list that ends
+---- there belongs to the set.
+
+load nipkow-nat.maude
+set include BOOL off .
+
+fmod TRIE is
+  protecting NIPKOW-NAT .
+
+  ---- Keys are lists of Bool. A node stores whether this prefix is in the set,
+  ---- plus a left child (False) and a right child (True).
+  sorts BList Trie .
+  op bnil : -> BList [ctor] .
+  op _::_ : Bool BList -> BList [ctor] .
+
+  op lf : -> Trie [ctor] .
+  op nd : Bool Trie Trie -> Trie [ctor] .
+
+  vars B K : Bool .
+  var KS : BList .
+  vars L R : Trie .
+
+  ---- Whether a list of booleans belongs to the set.
+  op isIn : Trie BList -> Bool  .
+  eq isIn(lf, KS) = False .
+  eq isIn(nd(B, L, R), bnil) = B .
+  eq isIn(nd(B, L, R), False :: KS) = isIn(L, KS) .
+  eq isIn(nd(B, L, R), True :: KS) = isIn(R, KS) .
+
+  ---- Add a list of booleans to the set.
+  op insert : BList Trie -> Trie  .
+  eq insert(bnil, lf) = nd(True, lf, lf) .
+  eq insert(bnil, nd(B, L, R)) = nd(True, L, R) .
+  eq insert(False :: KS, lf) = nd(False, insert(KS, lf), lf) .
+  eq insert(True :: KS, lf) = nd(False, lf, insert(KS, lf)) .
+  eq insert(False :: KS, nd(B, L, R)) = nd(B, insert(KS, L), R) .
+  eq insert(True :: KS, nd(B, L, R)) = nd(B, L, insert(KS, R)) .
+
+  ---- Remove a list of booleans from the set.
+  op delete : BList Trie -> Trie  .
+  op node : Bool Trie Trie -> Trie  .
+
+  eq delete(KS, lf) = lf .
+  eq delete(bnil, nd(B, L, R)) = node(False, L, R) .
+  eq delete(False :: KS, nd(B, L, R)) = node(B, delete(KS, L), R) .
+  eq delete(True :: KS, nd(B, L, R)) = node(B, L, delete(KS, R)) .
+
+  eq node(False, lf, lf) = lf .
+  eq node(True, L, R) = nd(True, L, R) .
+  eq node(False, nd(B, L, R), T:Trie) = nd(False, nd(B, L, R), T:Trie) .
+  eq node(False, lf, nd(B, L, R)) = nd(False, lf, nd(B, L, R)) .
+
+  ---- Every node whose children are both leaves belongs to the set. isNd
+  ---- tells whether a trie is a node.
+  op invar : Trie -> Bool  .
+  op isNd : Trie -> Bool  .
+  eq invar(lf) = True .
+  eq invar(nd(B, L, R)) = (B or isNd(L) or isNd(R)) and invar(L) and invar(R) .
+
+  eq isNd(lf) = False .
+  eq isNd(nd(B, L, R)) = True .
+endfm
+
+set include BOOL off .

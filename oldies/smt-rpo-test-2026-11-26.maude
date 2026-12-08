@@ -1,0 +1,193 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude rpo-test/smt-rpo-test.maude
+---- SMT-RPO (../smt-rpo.maude): the order found with Maude's SMT solver.
+---- The Nipkow specs (all proved but QUICKSORT, as with RPO), the running
+---- example of docs/rpo-algorithm.tex, and TPDB problems with AC operators
+---- (Rubio's AC-RPO encoded).
+---- Policy: ../tests/TESTING.md
+
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-nat.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-list.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/insort.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/msort.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/quicksort.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/stability.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/uniqueness.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/selection.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-tree.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/bst.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-map.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/tree23.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/rbt.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/avl.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/setops.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/braun.maude
+load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/trie.maude
+load ../smt-rpo.maude
+load rpo-test-lib.maude
+
+make NIPKOW-NAT-SMT is SMT-RPO[NIPKOW-NAT] endm
+red in RPO-TEST : checkRpo(upModule('NIPKOW-NAT-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('NIPKOW-NAT, true), upModule('NIPKOW-NAT-SMT, true)) .
+
+make NIPKOW-LIST-SMT is SMT-RPO[NIPKOW-LIST] endm
+red in RPO-TEST : checkRpo(upModule('NIPKOW-LIST-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('NIPKOW-LIST, true), upModule('NIPKOW-LIST-SMT, true)) .
+
+make INSORT-SMT is SMT-RPO[INSORT] endm
+red in RPO-TEST : checkRpo(upModule('INSORT-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('INSORT, true), upModule('INSORT-SMT, true)) .
+
+make MSORT-SMT is SMT-RPO[MSORT] endm
+red in RPO-TEST : checkRpo(upModule('MSORT-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('MSORT, true), upModule('MSORT-SMT, true)) .
+
+make STABILITY-SMT is SMT-RPO[STABILITY] endm
+red in RPO-TEST : checkRpo(upModule('STABILITY-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('STABILITY, true), upModule('STABILITY-SMT, true)) .
+
+make UNIQUENESS-SMT is SMT-RPO[UNIQUENESS] endm
+red in RPO-TEST : checkRpo(upModule('UNIQUENESS-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('UNIQUENESS, true), upModule('UNIQUENESS-SMT, true)) .
+
+make SELECTION-SMT is SMT-RPO[SELECTION] endm
+red in RPO-TEST : checkRpo(upModule('SELECTION-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('SELECTION, true), upModule('SELECTION-SMT, true)) .
+
+make NIPKOW-TREE-SMT is SMT-RPO[NIPKOW-TREE] endm
+red in RPO-TEST : checkRpo(upModule('NIPKOW-TREE-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('NIPKOW-TREE, true), upModule('NIPKOW-TREE-SMT, true)) .
+
+make BST-SMT is SMT-RPO[BST] endm
+red in RPO-TEST : checkRpo(upModule('BST-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('BST, true), upModule('BST-SMT, true)) .
+
+make NIPKOW-MAP-SMT is SMT-RPO[NIPKOW-MAP] endm
+red in RPO-TEST : checkRpo(upModule('NIPKOW-MAP-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('NIPKOW-MAP, true), upModule('NIPKOW-MAP-SMT, true)) .
+
+make TREE23-SMT is SMT-RPO[TREE23] endm
+red in RPO-TEST : checkRpo(upModule('TREE23-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('TREE23, true), upModule('TREE23-SMT, true)) .
+
+make RBT-SMT is SMT-RPO[RBT] endm
+red in RPO-TEST : checkRpo(upModule('RBT-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('RBT, true), upModule('RBT-SMT, true)) .
+
+make AVL-SMT is SMT-RPO[AVL] endm
+red in RPO-TEST : checkRpo(upModule('AVL-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('AVL, true), upModule('AVL-SMT, true)) .
+
+make SETOPS-SMT is SMT-RPO[SETOPS] endm
+red in RPO-TEST : checkRpo(upModule('SETOPS-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('SETOPS, true), upModule('SETOPS-SMT, true)) .
+
+make BRAUN-SMT is SMT-RPO[BRAUN] endm
+red in RPO-TEST : checkRpo(upModule('BRAUN-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('BRAUN, true), upModule('BRAUN-SMT, true)) .
+
+make TRIE-SMT is SMT-RPO[TRIE] endm
+red in RPO-TEST : checkRpo(upModule('TRIE-SMT, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('TRIE, true), upModule('TRIE-SMT, true)) .
+
+---- QUICKSORT: every order contradicts the three quicksort equations.
+red in SMT-RPO : rpoScore(rpoNuitp, smtSearch(upModule('QUICKSORT, true))) == 3 3 .
+
+---- The running example: the order is given; only pred's equation (matching
+---- condition) is left unproved; even and odd below s, s below _+_, double
+---- above _+_ (Rubio's AC-RPO), half below s.
+set include BOOL off .
+fmod SMT-BOOL-EX is
+  sort Bool .
+  op False : -> Bool [ctor rpo 1] .
+  op True : -> Bool [ctor rpo 2] .
+  op _or_ : Bool Bool -> Bool [assoc comm rpo 4] .
+  op _and_ : Bool Bool -> Bool [assoc comm rpo 5] .
+  op not : Bool -> Bool [rpo 6] .
+  var X : Bool .
+  eq X or True = True .
+  eq X or False = X .
+  eq X and True = X .
+  eq X and False = False .
+  eq not(True) = False .
+  eq not(False) = True .
+endfm
+
+fmod SMT-NAT-AC is
+  pr SMT-BOOL-EX .
+  sorts NzNat Nat .
+  subsort NzNat < Nat .
+  op 0 : -> Nat [ctor rpo 0] .
+  op s_ : Nat -> NzNat [ctor rpo 3] .
+  op _+_ : Nat Nat -> Nat [assoc comm id: 0 rpo 11] .
+  op _+_ : NzNat Nat -> NzNat [ditto] .
+  op _*_ : Nat Nat -> Nat [assoc comm rpo 9] .
+  op _<=_ : Nat Nat -> Bool [rpo 7] .
+  ops even odd : Nat -> Bool .
+  op double : Nat -> Nat [rpo 10] .
+  op sum : Nat Nat -> Nat [rpo 13] .
+  op ack : Nat Nat -> Nat [rpo 14 metadata "lex ( 2 1 )"] .
+  op max : Nat Nat -> Nat .
+  op dist : Nat Nat -> Nat [comm] .
+  ops half log pred : Nat -> Nat .
+  vars M N : Nat .
+  eq s M + N = s (M + N) .
+  eq N * 0 = 0 .
+  eq N * s M = N + (N * M) .
+  eq 0 <= N = True .
+  eq s M <= 0 = False .
+  eq s M <= s N = M <= N .
+  eq even(0) = True .
+  eq odd(0) = False .
+  eq even(s N) = odd(N) .
+  eq odd(s N) = even(N) .
+  eq double(0) = 0 .
+  eq double(s N) = s s double(N) .
+  eq double(N) + M = N + N + M .
+  eq sum(M, 0) = M .
+  eq sum(M, s N) = sum(M + s N, N) .
+  eq ack(0, N) = s N .
+  eq ack(s M, 0) = ack(M, s 0) .
+  eq ack(s M, s N) = ack(M, ack(s M, N)) .
+  ceq max(M, N) = N if M <= N = True .
+  ceq max(M, N) = M if M <= N = False .
+  eq dist(N, 0) = N .
+  eq dist(s M, s N) = dist(M, N) .
+  eq half(0) = 0 .
+  eq half(s 0) = 0 .
+  eq half(s s N) = s half(N) .
+  eq log(0) = 0 .
+  eq log(s N) = s log(half(N)) .
+  ceq pred(N) = M if s M := N .
+endfm
+
+fmod SMT-TEST is pr SMT-RPO .
+  op num : Qid Qid Sort -> Nat .
+  eq num(Q:Qid, F:Qid, S:Sort) = numOf(F, S, getOps(upModule(Q, true))) .
+  op numOf : Qid Sort OpDeclSet -> Nat .
+  eq numOf(F:Qid, S:Sort, (op F : _ -> S [rpo(N:Nat) _] .) _) = N .
+endfm
+make SMT-NAT-AC-RPO is SMT-RPO[SMT-NAT-AC] endm
+red in RPO-TEST : sameExceptRpo(upModule('SMT-NAT-AC, true), upModule('SMT-NAT-AC-RPO, true)) .
+red in RPO : rpoFailsBy(rpoNuitp, upModule('SMT-NAT-AC-RPO, true)) == (ceq 'pred['N:Nat] = 'M:Nat if 's_['M:Nat] := 'N:Nat [none] .) .
+red in SMT-TEST : num('SMT-NAT-AC-RPO, 'even, 'Bool) < num('SMT-NAT-AC-RPO, 's_, 'NzNat) .
+red in SMT-TEST : num('SMT-NAT-AC-RPO, 'odd, 'Bool) < num('SMT-NAT-AC-RPO, 's_, 'NzNat) .
+red in SMT-TEST : num('SMT-NAT-AC-RPO, 's_, 'NzNat) < num('SMT-NAT-AC-RPO, '_+_, 'Nat) .
+red in SMT-TEST : num('SMT-NAT-AC-RPO, 'double, 'Nat) > num('SMT-NAT-AC-RPO, '_+_, 'Nat) .
+red in SMT-TEST : num('SMT-NAT-AC-RPO, 'half, 'Nat) < num('SMT-NAT-AC-RPO, 's_, 'NzNat) .
+
+---- An AC equation that only Rubio's AC-RPO proves with h above f (TPDB
+---- AProVE_AC_04/AC12): the multiset comparison would reject that order.
+fmod SMT-AC12 is
+  sort S .
+  op f : S S -> S [assoc comm] .
+  ops g h : S -> S .
+  vars Vx Vy : S .
+  eq f(g(f(h(Vx), Vx)), Vx) = f(h(Vx), f(Vx, Vx)) .
+  eq f(h(Vx), g(Vx)) = f(g(h(Vx)), Vx) .
+  eq f(g(h(Vx)), f(Vx, f(Vx, Vy))) = f(g(f(h(Vx), Vy)), Vx) .
+  eq f(g(g(Vx)), Vx) = f(g(Vx), g(Vx)) .
+endfm
+make SMT-AC12-RPO is SMT-RPO[SMT-AC12] endm
+red in RPO-TEST : checkRpo(upModule('SMT-AC12-RPO, true)) .
+
+quit

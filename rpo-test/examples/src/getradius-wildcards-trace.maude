@@ -1,0 +1,7 @@
+set include BOOL off .
+load getradius-wildcards.maude
+
+set trace on .
+set trace eq on .
+set trace substitution on .
+

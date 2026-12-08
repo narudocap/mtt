@@ -1,0 +1,81 @@
+set include BOOL off .
+---- from the book All About Maude
+---- by the Maude team
+
+
+   --- We add a new field to the node's record.
+
+
+
+
+
+  ------------------------------------------------------------------------------
+  ---
+  --- Red-black trees specification.
+
+
+
+
+  --- Value of nodes is not taken into account!
+
+
+
+
+
+  ------------------------------------------------------------------------------
+  ---
+  --- Insertion in a red-black tree
+
+
+
+
+  --- Notice the sort!
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ---TODO
+
+
+***(
+Maude> red tree .
+reduce in RB-TREES-TEST : tree .
+rewrites: 1845 in 10ms cpu (2ms real) (184500 rewrites/second)
+result NeRBTree{IntAsStoset,StringAsContents}: (empty[key: 1,contents: "do",
+    color: b]empty)[key: 2,contents: "re",color: b]((empty[key: 3,contents:
+    "mi",color: r]empty)[key: 4,contents: "fa",color: b](empty[key: 5,contents:
+    "sol",color: r]empty))
+
+Maude> red delete(3, tree) .
+reduce in RB-TREES-TEST : delete(3, tree) .
+rewrites: 2334 in 0ms cpu (2ms real) (~ rewrites/second)
+result NeRBTree{IntAsStoset,StringAsContents}: (empty[key: 1,contents: "do",
+    color: b]empty)[key: 2,contents: "re",color: b](empty[key: 4,contents:
+    "fa",color: b](empty[key: 5,contents: "sol",color: r]empty))
+
+Maude> red delete(2, insertRB(2, "re", insertRB(4, "fa", empty))) .
+reduce in RB-TREES-TEST : delete(2, insertRB(2, "re", insertRB(4, "fa",
+    empty))) .
+rewrites: 467 in 0ms cpu (0ms real) (~ rewrites/second)
+result NeRBTree{IntAsStoset,StringAsContents}: empty[key: 4,contents: "fa",
+    color: b]empty
+
+Maude> red insertRB(1, "do",
+    insertRB(2, "re", delete(2, insertRB(2, "re", insertRB(4, "fa", empty))))) .
+reduce in RB-TREES-TEST : insertRB(1, "do", insertRB(2, "re", delete(2,
+    insertRB(2, "re", insertRB(4, "fa", empty))))) .
+rewrites: 1128 in 0ms cpu (1ms real) (~ rewrites/second)
+result NeRBTree{IntAsStoset,StringAsContents}: (empty[key: 1,contents: "do",
+    color: b]empty)[key: 2,contents: "re",color: b](empty[key: 4,contents:
+    "fa",color: b]empty)
+)

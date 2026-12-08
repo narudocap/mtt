@@ -1,0 +1,83 @@
+---- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch07-tree23/tree23.maude (strip-specs.py).
+---- Nipkow Ch.7 2-3 trees — NuITP 1.0
+---- A 2-3 tree is a search tree whose internal nodes have two or three
+---- children, with every leaf at the same depth. This file has insertion.
+
+load nipkow-tree.maude
+set include BOOL off .
+
+fmod TREE23 is
+  protecting NIPKOW-NAT .
+
+  ---- A 2-node has two children, a 3-node has three. Leaves are empty.
+  sorts Tree23 .
+  op leaf23 : -> Tree23 [ctor] .
+  op node2 : Tree23 Nat Tree23 -> Tree23 [ctor] .
+  op node3 : Tree23 Nat Tree23 Nat Tree23 -> Tree23 [ctor] .
+
+  ---- Result of inserting into a subtree. ti keeps the height.
+  ---- overflow means the subtree split into two trees of the old height.
+  sorts UpI .
+  op ti : Tree23 -> UpI [ctor] .
+  op overflow : Tree23 Nat Tree23 -> UpI [ctor] .
+
+  vars X A B C : Nat .
+  vars L R M L1 L2 R1 R2 M1 M2 L' R' M' : Tree23 .
+
+  ---- Whether a natural number occurs in the tree. A 3-node compares with
+  ---- the left label first, so the cases do not overlap.
+  op isIn23 : Tree23 Nat -> Bool  .
+  eq isIn23(leaf23, X) = False .
+  ceq isIn23(node2(L, A, R), X) = isIn23(L, X) if X < A = True .
+  ceq isIn23(node2(L, A, R), X) = True if X === A = True .
+  ceq isIn23(node2(L, A, R), X) = isIn23(R, X) if A < X = True .
+  ceq isIn23(node3(L, A, M, B, R), X) = isIn23(L, X) if X < A = True .
+  ceq isIn23(node3(L, A, M, B, R), X) = True if X === A = True .
+  ceq isIn23(node3(L, A, M, B, R), X) = isIn23(M, X) if A < X = True /\ X < B = True .
+  ceq isIn23(node3(L, A, M, B, R), X) = True if A < X = True /\ X === B = True .
+  ceq isIn23(node3(L, A, M, B, R), X) = isIn23(R, X) if A < X = True /\ B < X = True .
+
+  ---- Insert a natural number into a 2-3 tree.
+  op insert23 : Nat Tree23 -> Tree23  .
+  op treeI : UpI -> Tree23  .
+  op ins23 : Nat Tree23 -> UpI  .
+  op put2L : UpI Nat Tree23 -> UpI  .
+  op put2R : Tree23 Nat UpI -> UpI  .
+  op put3L : UpI Nat Tree23 Nat Tree23 -> UpI  .
+  op put3M : Tree23 Nat UpI Nat Tree23 -> UpI  .
+  op put3R : Tree23 Nat Tree23 Nat UpI -> UpI  .
+
+  eq insert23(X, L) = treeI(ins23(X, L)) .
+
+  eq treeI(ti(L)) = L .
+  eq treeI(overflow(L, A, R)) = node2(L, A, R) .
+
+  eq ins23(X, leaf23) = overflow(leaf23, X, leaf23) .
+  ceq ins23(X, node2(L, A, R)) = put2L(ins23(X, L), A, R) if X < A = True .
+  ceq ins23(X, node2(L, A, R)) = ti(node2(L, A, R)) if X === A = True .
+  ceq ins23(X, node2(L, A, R)) = put2R(L, A, ins23(X, R)) if A < X = True .
+  ceq ins23(X, node3(L, A, M, B, R)) = put3L(ins23(X, L), A, M, B, R) if X < A = True .
+  ceq ins23(X, node3(L, A, M, B, R)) = ti(node3(L, A, M, B, R)) if X === A = True .
+  ceq ins23(X, node3(L, A, M, B, R)) = put3M(L, A, ins23(X, M), B, R)
+    if A < X = True /\ X < B = True .
+  ceq ins23(X, node3(L, A, M, B, R)) = ti(node3(L, A, M, B, R))
+    if A < X = True /\ X === B = True .
+  ceq ins23(X, node3(L, A, M, B, R)) = put3R(L, A, M, B, ins23(X, R))
+    if A < X = True /\ B < X = True .
+
+  eq put2L(ti(L'), A, R) = ti(node2(L', A, R)) .
+  eq put2L(overflow(L1, C, L2), A, R) = ti(node3(L1, C, L2, A, R)) .
+  eq put2R(L, A, ti(R')) = ti(node2(L, A, R')) .
+  eq put2R(L, A, overflow(R1, C, R2)) = ti(node3(L, A, R1, C, R2)) .
+  eq put3L(ti(L'), A, M, B, R) = ti(node3(L', A, M, B, R)) .
+  eq put3L(overflow(L1, C, L2), A, M, B, R)
+    = overflow(node2(L1, C, L2), A, node2(M, B, R)) .
+  eq put3M(L, A, ti(M'), B, R) = ti(node3(L, A, M', B, R)) .
+  eq put3M(L, A, overflow(M1, C, M2), B, R)
+    = overflow(node2(L, A, M1), C, node2(M2, B, R)) .
+  eq put3R(L, A, M, B, ti(R')) = ti(node3(L, A, M, B, R')) .
+  eq put3R(L, A, M, B, overflow(R1, C, R2))
+    = overflow(node2(L, A, M), B, node2(R1, C, R2)) .
+endfm
+
+set include BOOL off .

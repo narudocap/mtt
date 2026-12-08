@@ -1,0 +1,672 @@
+---- /Users/duran/Maude/alpha166/maude rpo-order.maude
+---- RPO-ORDER[M]: add rpo attributes to the operators of M that have none, and
+---- lex statuses to the recursive operators that need one, so that NuITP's
+---- `check rpo` accepts M. Operators that already have rpo keep it.
+---- PD: I don't like the expression "number the operators", you mean add rpo
+----     attributes to the operators of M that have no rpo attribute....?
+---- CC: Yes; reworded above. "Number" below means "give an rpo attribute".
+----
+---- The result is structured. M gets rpo attributes on its own operators, and
+---- every import that needs them is replaced by RPO-ORDER(Q)[import], where the
+---- options Q carry the attributes chosen for the whole hierarchy, so all
+---- levels agree and a module imported twice is transformed once. Prelude
+---- modules are kept as they are.
+---- RPO-ORDER(flat)[M] returns the flattened module instead, with the prelude
+---- operators numbered too. It is meant for asking whether the equations of a
+---- module built on BOOL and the predefined data types terminate; NuITP's
+---- `set module` rejects such modules anyway (their operators are special).
+---- PD: I don't think we need a flattened module. We can collect the order
+----     requirements from the equations of the module, and then proceed
+----     recurively on the submodules to complete the order. Once the order
+----     is complete, we can number the operators of the module and its submodules.
+---- CC: Agreed for the result: it is now structured, as described above, and the
+----     flat result is only an option. The requirements are still read from the
+----     flattened module, which Maude passes to the transformer (its last
+----     argument). That is exactly "the equations of the module and of its
+----     submodules", already resolved through renamings, instantiations and
+----     diamond imports; walking the imports by hand would redo that. The
+----     order has to be complete before any module is numbered, because a
+----     requirement f > g can relate operators of different modules, so a
+----     submodule cannot be numbered on its own: the numbers flow down as
+----     options of the recursive calls.
+----     Prelude modules stay untouched because `include BOOL` adds BOOL to every
+----     module, and a numbered copy of BOOL next to the original would clash.
+----     The first, flat-only version did number them, which is why it is kept
+----     as the `flat` option.
+----
+---- The verdict is NuITP's own check (RPO-CHECK). When no precedence orients
+---- every equation (mutual recursion, recursion on non-subterms), the module
+---- is returned numbered anyway, with an advisory naming the operators whose
+---- equations still fail. A second advisory lists the conditions of NuITP's
+---- `set module` that the result does not meet.
+---- PD: We need to make sure that all the requirements of the check are satisfied.
+----     The NuITP code must be analysed, so we see what checks are carried out on
+----     the module before the check is done.
+---- CC: `set module` (NuITP-repo.maude, the handler of 'set`module_) checks, in
+----     this order: every import is protecting (getProtectedMods); no
+----     memberships (checkMbs); no special, idem or iter attributes and an rpo
+----     on every operator (checkOps); no owise and only equational conditions
+----     (checkEqs); different numbers for operators that are not overloads,
+----     identities excepted (checkPrecedence); and the module splits into
+----     constructors, a variant fragment and the rest, so equations on
+----     constructors must be variant (checkSplit). `check rpo` then adds valid
+----     lex lists (checkLexSignature) and oriented equations
+----     (checkRPOEquations).
+----     RPO-ORDER guarantees what it controls: rpo on every operator it may
+----     touch, one number per operator (subsort overloads share it, all other
+----     operators get different ones), and lex lists that are permutations.
+----     It cannot repair the rest (attributes, owise, memberships, the split,
+----     import modes), so it runs NuITP's own checkMbs, checkOps, checkEqs,
+----     checkPrecedence and checkSplit on the result and reports those that
+----     fail in an advisory.
+----
+---- Tests: rpo-order-test/ ; policy: tests/TESTING.md.
+---- Run ./make-rpo-nuitp-core.sh once; unset MAUDE_LIB.
+
+load rpo-nuitp-core.maude
+load rpo-check.maude
+
+---- An operator as NuITP identifies it: its name and the kinds of its arity
+---- and coarity. Subsort overloads have the same key; ad-hoc overloads do not.
+fmod RO-OP is
+  pr META-LEVEL .
+  sort RoOp .
+  op key : Qid TypeList Type -> RoOp [ctor] .
+endfm
+
+---- A requirement f >> g: operator f must be above operator g.
+---- PD: What does Ro and RoEdge stands for? we a more intuitive name
+---- PD: write a module RO-EDGE (or whatever name we finaly used for it) and import
+----     SET{@[RO-EDGE]} (isn't that the syntax for default views?) renaming
+----     empty as noEdge and _,_ as _#_.
+---- CC: "Ro" is just a prefix for "RPO-ORDER". This module imports all of NuITP
+----     (some 13,000 lines, with many operators named getVars, size, edges, ...),
+----     so I prefixed every name I added to avoid accidental overloading. A
+----     requirement f >> g is an edge of the requirement graph: "f must be above
+----     g in the precedence". Done: RO-REQ, imported as SET{@[RO-REQ]} with the
+----     renamings (tried first in a small module).
+---- PD: Ok to th Ro prefix. What is the function in the NuITP code that carries
+----     out the check?
+---- CC: checkRPOEquations (module NuITP-HSIMP). It turns each executable equation
+----     into a clause, orients it with orient (a side becomes => when it is
+----     RPO-greater than the other), classifies it with hClassify, and returns
+----     the clauses that are not classified as executable: those whose left side
+----     is not greater than the right side and than both sides of every
+----     condition (checkCondition). The comparison itself is _>RPO{_}_, which is
+----     checkRPO in module NuITP-RPO. The `check rpo` command calls
+----     checkRPOEquations after checkRPOSignature (every operator has rpo) and
+----     checkLexSignature (lex lists are permutations); RPO-CHECK calls the same
+----     three on the internal module NuITP builds with initInternal.
+fmod RO-REQ is
+  pr RO-OP .
+  sort RoReq .
+  op _>>_ : RoOp RoOp -> RoReq [ctor] .
+endfm
+
+fmod RPO-ORDER is
+  inc MODULE-TRANSFORMER .
+  pr RPO-CHECK .
+  pr CONVERSION .
+  pr SET{@[RO-REQ]} * (op empty to noReq, op _,_ to _#_) .
+  pr SET{@[RO-OP]} * (op empty to noOp, op _,_ to _#_) .
+
+  ---- The number of each operator.
+  ---- PD: What does Ro and RoNum stands for? we a more intuitive name
+  ---- PD: isn't this just a map?, import MAP{Qid, Nat}
+  ---- PD: This may be not enough though, subsort overloaded operators must
+  ----     share the same number, but ad-hoc overloaded may have different ones.
+  ----     We may have ops with the same names but different arities, and we may
+  ----     want to number them differently. I suppose we need to keep track of the
+  ----     arity of the operator as well, perhaps with a map from OpDecl to Nat,
+  ----     with the op decl placed at the kind level (f : [S] -> [S] for f : S -> S).
+  ----     But then, seeking the number associated to an operator means comparing
+  ----     the operator and cheking the the sorts are in the same kinds.
+  ---- CC: Done: a MAP from the kind-level key (RO-OP) to Nat. Subsort overloads
+  ----     share a key, hence a number; ad-hoc overloads get different numbers.
+  ----     The key of a declaration is computed once with getKind; the key of a
+  ----     subterm comes from the declaration NuITP's getOp picks for it.
+  pr MAP{@[RO-OP], Nat} * (op empty to noNum, op _,_ to _#_) .
+
+  ---- Recursive calls of an operator, for the lex synthesis: one vector per
+  ---- call, with 2 at position i if si > ti, 1 if si = ti, 0 otherwise.
+  ---- PD: Again, we could use a LIST{RoPerm} here, why a list?, and why permutations?,
+  ----     shouldn't we be able to tell which is the list that work by analyzing the eqs.
+  ---- CC: Done: the permutation is now computed from the equations (roGreedy),
+  ----     not searched. For each recursive call f(s1..sn) -> f(t1..tn), compare
+  ----     si with ti under the current numbering (NuITP's checkRPO and acEq),
+  ----     then build the permutation greedily: put next a position that is > or
+  ----     = in every pending call, and drop the calls where it is >. Choosing a
+  ----     qualifying position never hurts (it only removes pending calls), so
+  ----     this finds a permutation whenever one exists. The vectors are kept in
+  ----     a LIST (the order does not matter; a list is the simplest container).
+  pr LIST{@[NAT-LIST]} * (op nil to noCall, op __ to _//_) .
+
+  vars F G Q : Qid .
+  var  C : Constant .
+  var  V : Variable .
+  vars T T' L R : Term .
+  vars TL TL' : TermList .
+  var  NTL : NeTermList .
+  var  Cd : Condition .
+  var  S : Sort .
+  vars M M' M1 FM : Module .
+  var  SM : ModuleList .
+  vars ODS ODS' : OpDeclSet .
+  var  OD : OpDecl .
+  vars AtS AtS' : AttrSet .
+  vars TyL TyL' : TypeList .
+  vars Ty Ty' : Type .
+  vars N K I : Nat .
+  vars OS OS' : Set{RoOp} .
+  vars O O' : RoOp .
+  var  RS : Set{RoReq} .
+  var  NM : Map{RoOp, Nat} .
+  var  EqS : EquationSet .
+  vars NL NL' P : NatList .
+  var  CL : List{NAT-LIST} .
+  var  Str : String .
+  vars OPT OPT' : QidList .
+  var  MEL : ModuleExpressionList .
+  var  VL : ViewList .
+  var  PL : ParameterList .
+  var  H : Header .
+  vars IL IL' : ImportList .
+  var  Imp : Import .
+  var  ME : ModuleExpression .
+  var  SS : SortSet .
+  var  SSDS : SubsortDeclSet .
+  var  MAS : MembAxSet .
+  var  RlS : RuleSet .
+  var  STDS : StratDeclSet .
+  var  STDFS : StratDefSet .
+
+  ------------------------------------------------------------------------------
+  ---- Main: on a flat module, number, then compute lex statuses
+  ------------------------------------------------------------------------------
+
+  op rpoOrder : Module -> Module .
+  eq rpoOrder(M)
+    = roRepair(setOps(M, roAnnotate(M, getOps(M),
+        roNumber(roPending(M, getOps(M), roNumbered(M, getOps(M))),
+                 roReqs(M, getEqs(M)), roBase(getOps(M)),
+                 roNumbered(M, getOps(M)))))) .
+
+  ------------------------------------------------------------------------------
+  ---- Operators, classes, and the requirements f >> g
+  ------------------------------------------------------------------------------
+
+  op roKinds : Module TypeList -> TypeList .
+  eq roKinds(M, nil) = nil .
+  eq roKinds(M, Ty TyL) = getKind(M, Ty) roKinds(M, TyL) .
+
+  op roKey : Module OpDecl -> RoOp .
+  eq roKey(M, op F : TyL -> Ty [AtS] .) = key(F, roKinds(M, TyL), getKind(M, Ty)) .
+
+  ---- The key of the operator at the root of a term.
+  op roKeyT : Module Term -> RoOp .
+  eq roKeyT(M, T) = roKey(M, getOp(M, T)) .
+
+  ---- NuITP's class of the root of a term: an identity element is a unity, a
+  ---- ctor declaration a ctor, anything else defined. Numbers only order
+  ---- operators of one class.
+  op roClass : Module Term -> Qid .
+  eq roClass(M, T)
+    = if isUnity?(M, getOps(M), T) then 'unity
+      else if roIsCtor(getOp(M, T)) then 'ctor else 'defined fi fi .
+
+  op roIsCtor : OpDecl -> Bool .
+  eq roIsCtor(op F : TyL -> Ty [ctor AtS] .) = true .
+  eq roIsCtor(OD) = false [owise] .
+
+  ---- Subterms that are not variables.
+  op roSub : TermList -> TermList .
+  eq roSub(empty) = empty .
+  eq roSub(V) = empty .
+  eq roSub(C) = C .
+  eq roSub(F[NTL]) = F[NTL], roSub(NTL) .
+  eq roSub((T, NTL)) = roSub(T), roSub(NTL) .
+
+  op roCondTerms : Condition -> TermList .
+  eq roCondTerms(nil) = empty .
+  eq roCondTerms((T = T') /\ Cd) = T, T', roCondTerms(Cd) .
+  eq roCondTerms((T := T') /\ Cd) = T, T', roCondTerms(Cd) .
+  eq roCondTerms((T : S) /\ Cd) = T, roCondTerms(Cd) .
+  eq roCondTerms((T => T') /\ Cd) = T, T', roCondTerms(Cd) .
+
+  op roNonexec : AttrSet -> Bool .
+  eq roNonexec(nonexec AtS) = true .
+  eq roNonexec(AtS) = false [owise] .
+
+  ---- For every executable equation f(...) = r if c, f >> g for every operator
+  ---- g of the same class at the root of a subterm of r or c. This
+  ---- over-approximates RPO, which also accepts g inside a subterm of the
+  ---- left side; the final check decides.
+  op roReqs : Module EquationSet -> Set{RoReq} .
+  eq roReqs(M, none) = noReq .
+  eq roReqs(M, (eq L = R [AtS] .) EqS)
+    = (if roNonexec(AtS) then noReq else roMk(M, L, roSub(R)) fi) # roReqs(M, EqS) .
+  eq roReqs(M, (ceq L = R if Cd [AtS] .) EqS)
+    = (if roNonexec(AtS) then noReq
+       else roMk(M, L, (roSub(R), roSub(roCondTerms(Cd)))) fi) # roReqs(M, EqS) .
+
+  op roMk : Module Term TermList -> Set{RoReq} .
+  eq roMk(M, L, empty) = noReq .
+  eq roMk(M, L, (T, TL))
+    = (if roKeyT(M, T) =/= roKeyT(M, L) and-then roClass(M, T) == roClass(M, L)
+       then roKeyT(M, L) >> roKeyT(M, T) else noReq fi) # roMk(M, L, TL) .
+
+  ------------------------------------------------------------------------------
+  ---- Numbers
+  ------------------------------------------------------------------------------
+
+  op roHasRpo : AttrSet -> Bool .
+  eq roHasRpo(rpo(N) AtS) = true .
+  eq roHasRpo(AtS) = false [owise] .
+
+  ---- Numbers already in the module, by key.
+  op roNumbered : Module OpDeclSet -> Map{RoOp, Nat} .
+  eq roNumbered(M, (op F : TyL -> Ty [rpo(N) AtS] .) ODS)
+    = insert(roKey(M, op F : TyL -> Ty [rpo(N) AtS] .), N, roNumbered(M, ODS)) .
+  eq roNumbered(M, ODS) = noNum [owise] .
+
+  ---- Keys still without a number.
+  op roPending : Module OpDeclSet Map{RoOp, Nat} -> Set{RoOp} .
+  eq roPending(M, none, NM) = noOp .
+  eq roPending(M, (op F : TyL -> Ty [AtS] .) ODS, NM)
+    = (if $hasMapping(NM, roKey(M, op F : TyL -> Ty [AtS] .)) then noOp
+       else roKey(M, op F : TyL -> Ty [AtS] .) fi) # roPending(M, ODS, NM) .
+
+  ---- New numbers start above every existing one.
+  op roBase : OpDeclSet -> Nat .
+  eq roBase(none) = 0 .
+  eq roBase((op F : TyL -> Ty [rpo(N) AtS] .) ODS) = max(N + 1, roBase(ODS)) .
+  eq roBase((op F : TyL -> Ty [AtS] .) ODS) = roBase(ODS) [owise] .
+
+  ---- Bottom-up topological numbering: the next number goes to a pending key
+  ---- with no pending key below it, the least such in roStr order. On a cycle
+  ---- the least pending key goes next, and the check reports the cycle.
+  op roNumber : Set{RoOp} Set{RoReq} Nat Map{RoOp, Nat} -> Map{RoOp, Nat} .
+  eq roNumber(noOp, RS, N, NM) = NM .
+  ceq roNumber(OS, RS, N, NM)
+    = roNumber(delete(O, OS), RS, N + 1, insert(O, N, NM))
+    if OS =/= noOp /\ O := roPick(OS, RS) .
+
+  op roPick : Set{RoOp} Set{RoReq} -> RoOp .
+  eq roPick(OS, RS)
+    = if roReady(OS, OS, RS) == noOp then roLeast(OS) else roLeast(roReady(OS, OS, RS)) fi .
+
+  op roReady : Set{RoOp} Set{RoOp} Set{RoReq} -> Set{RoOp} .
+  eq roReady(noOp, OS', RS) = noOp .
+  eq roReady(O # OS, OS', RS)
+    = (if roBlocked(O, OS', RS) then noOp else O fi) # roReady(OS, OS', RS) .
+
+  op roBlocked : RoOp Set{RoOp} Set{RoReq} -> Bool .
+  eq roBlocked(O, OS', (O >> O') # RS)
+    = (O' =/= O and-then O' in OS') or-else roBlocked(O, OS', RS) .
+  eq roBlocked(O, OS', RS) = false [owise] .
+
+  op roLeast : Set{RoOp} -> RoOp .
+  eq roLeast(O) = O .
+  ceq roLeast(O # OS) = if roStr(O) < roStr(O') then O else O' fi
+    if OS =/= noOp /\ O' := roLeast(OS) .
+
+  op roStr : RoOp -> String .
+  eq roStr(key(F, TyL, Ty)) = string(F) + roTyStr(TyL Ty) .
+
+  op roTyStr : TypeList -> String .
+  eq roTyStr(nil) = "" .
+  eq roTyStr(Ty TyL) = " " + string(Ty) + roTyStr(TyL) .
+
+  ---- Add rpo(n) to every declaration that has none.
+  op roAnnotate : Module OpDeclSet Map{RoOp, Nat} -> OpDeclSet .
+  eq roAnnotate(M, none, NM) = none .
+  eq roAnnotate(M, (op F : TyL -> Ty [AtS] .) ODS, NM)
+    = (if roHasRpo(AtS) then (op F : TyL -> Ty [AtS] .)
+       else (op F : TyL -> Ty [AtS rpo(NM[roKey(M, op F : TyL -> Ty [AtS] .)])] .) fi)
+      roAnnotate(M, ODS, NM) .
+
+  ------------------------------------------------------------------------------
+  ---- Lex statuses
+  ------------------------------------------------------------------------------
+
+  ---- NuITP's check returns an error term instead of an equation set on some
+  ---- modules (its message: a sort mismatch between the signature and the
+  ---- equations). Nothing can be repaired then.
+  op roCheckable : Module -> Bool .
+  eq roCheckable(M) = rpoFailures(M) :: EquationSet .
+
+  op roFailures : Module -> EquationSet .
+  ceq roFailures(M) = EqS if EqS := rpoFailures(M) .
+
+  op roCount : EquationSet -> Nat .
+  eq roCount(none) = 0 .
+  eq roCount((eq L = R [AtS] .) EqS) = 1 + roCount(EqS) .
+  eq roCount((ceq L = R if Cd [AtS] .) EqS) = 1 + roCount(EqS) .
+
+  ---- Internal module NuITP checks, and the keys at the roots of failing
+  ---- equations (computed there; its kinds are those of the flat module).
+  op roInt : Module -> Module .
+  ceq roInt(M) = M1 if (M1 | TL | TL' | T) := initInternal(M) .
+
+  op roRoots : Module EquationSet -> Set{RoOp} .
+  eq roRoots(M, none) = noOp .
+  eq roRoots(M, (eq L = R [AtS] .) EqS) = roKeyT(M, L) # roRoots(M, EqS) .
+  eq roRoots(M, (ceq L = R if Cd [AtS] .) EqS) = roKeyT(M, L) # roRoots(M, EqS) .
+
+  ---- Give each failing root its synthesized status; repeat while that lowers
+  ---- the number of failing equations.
+  op roRepair : Module -> Module .
+  ceq roRepair(M)
+    = if roCount(roFailures(M')) < roCount(roFailures(M)) then roRepair(M') else M fi
+    if roCheckable(M) /\ roFailures(M) =/= none
+    /\ M' := roLexKeys(M, roRoots(roInt(M), roFailures(M))) .
+  eq roRepair(M) = M [owise] .
+
+  op roLexKeys : Module Set{RoOp} -> Module .
+  eq roLexKeys(M, noOp) = M .
+  eq roLexKeys(M, O # OS) = roLexKeys(roLexKey(M, O), OS) .
+
+  ---- The status of one key, when it can carry one: not comm or assoc, no
+  ---- other metadata, at least two arguments, and a non-identity permutation.
+  op roLexKey : Module RoOp -> Module .
+  ceq roLexKey(M, key(F, TyL, Ty))
+    = if roLexable(M, key(F, TyL, Ty), getOps(M)) and-then P =/= 0 and-then P =/= roUpto(roLen(TyL))
+      then setOps(M, roSetLex(M, getOps(M), key(F, TyL, Ty), P)) else M fi
+    if P := roGreedy(roCalls(M, roInt(M), key(F, TyL, Ty), getEqs(M)), roUpto(roLen(TyL)), nil) .
+
+  op roLexable : Module RoOp OpDeclSet -> Bool .
+  ceq roLexable(M, O, (op F : TyL -> Ty [AtS] .) ODS) = false
+    if roKey(M, op F : TyL -> Ty [AtS] .) == O
+    /\ roBadForLex(AtS) .
+  eq roLexable(M, key(F, TyL, Ty), ODS) = roLen(TyL) >= 2 [owise] .
+
+  op roBadForLex : AttrSet -> Bool .
+  eq roBadForLex(comm AtS) = true .
+  eq roBadForLex(assoc AtS) = true .
+  eq roBadForLex(metadata(Str) AtS) = true .
+  eq roBadForLex(AtS) = false [owise] .
+
+  op roLen : TypeList -> Nat .
+  eq roLen(nil) = 0 .
+  eq roLen(Ty TyL) = 1 + roLen(TyL) .
+
+  op roUpto : Nat -> NatList .
+  eq roUpto(0) = nil .
+  eq roUpto(s N) = roUpto(N) s N .
+
+  ---- The recursive calls of key O: for every equation whose left side has
+  ---- root O, every subterm with root O of its right side or condition.
+  op roCalls : Module Module RoOp EquationSet -> List{NAT-LIST} .
+  eq roCalls(M, M1, O, none) = noCall .
+  eq roCalls(M, M1, O, (eq L = R [AtS] .) EqS)
+    = roCallsOf(M, M1, O, L, roSub(R)) // roCalls(M, M1, O, EqS) .
+  eq roCalls(M, M1, O, (ceq L = R if Cd [AtS] .) EqS)
+    = roCallsOf(M, M1, O, L, (roSub(R), roSub(roCondTerms(Cd)))) // roCalls(M, M1, O, EqS) .
+
+  op roCallsOf : Module Module RoOp Term TermList -> List{NAT-LIST} .
+  eq roCallsOf(M, M1, O, L, TL)
+    = if roKeyT(M, L) == O then roCallsIn(M, M1, O, L, TL) else noCall fi .
+
+  op roCallsIn : Module Module RoOp Term TermList -> List{NAT-LIST} .
+  eq roCallsIn(M, M1, O, L, empty) = noCall .
+  eq roCallsIn(M, M1, O, F[NTL], (T, TL))
+    = (if roKeyT(M, T) == O then roRel(M1, NTL, roArgs(T)) else noCall fi)
+      // roCallsIn(M, M1, O, F[NTL], TL) .
+  eq roCallsIn(M, M1, O, C, TL) = noCall .
+
+  op roArgs : Term -> TermList .
+  eq roArgs(F[NTL]) = NTL .
+  eq roArgs(C) = empty .
+
+  ---- Compare the arguments position by position in NuITP's internal module.
+  op roRel : Module TermList TermList -> NatList .
+  eq roRel(M1, empty, TL) = nil .
+  eq roRel(M1, TL, empty) = nil .
+  eq roRel(M1, (T, TL), (T', TL'))
+    = (if acEq(M1, roNorm(M1, T), roNorm(M1, T')) then 1
+       else if checkRPO(M1, T, T') == true then 2 else 0 fi fi) roRel(M1, TL, TL') .
+
+  op roNorm : Module Term -> Term .
+  eq roNorm(M1, T) = getTerm(metaNormalize(M1, T)) .
+
+  ---- Greedy status: calls pending, positions left, positions chosen.
+  ---- 0 means that no status orders the calls.
+  op roGreedy : List{NAT-LIST} NatList NatList -> NatList .
+  eq roGreedy(noCall, P, NL) = NL P .
+  ceq roGreedy(CL, P, NL)
+    = if I == 0 then 0 else roGreedy(roKeepEq(CL, I), roDel(I, P), NL I) fi
+    if CL =/= noCall /\ I := roQualifies(CL, P) .
+
+  ---- The first position that is > or = in every pending call; 0 if none.
+  op roQualifies : List{NAT-LIST} NatList -> Nat .
+  eq roQualifies(CL, nil) = 0 .
+  eq roQualifies(CL, I P) = if roAllGe(CL, I) then I else roQualifies(CL, P) fi .
+
+  op roAllGe : List{NAT-LIST} Nat -> Bool .
+  eq roAllGe(noCall, I) = true .
+  eq roAllGe(NL // CL, I) = roAt(NL, I) >= 1 and-then roAllGe(CL, I) .
+
+  ---- The calls not yet decided: = at the chosen position.
+  op roKeepEq : List{NAT-LIST} Nat -> List{NAT-LIST} .
+  eq roKeepEq(noCall, I) = noCall .
+  eq roKeepEq(NL // CL, I) = (if roAt(NL, I) == 1 then NL else noCall fi) // roKeepEq(CL, I) .
+
+  op roAt : NatList Nat -> Nat .
+  eq roAt(nil, I) = 0 .
+  eq roAt(N NL, 1) = N .
+  eq roAt(N NL, s s I) = roAt(NL, s I) .
+
+  op roDel : Nat NatList -> NatList .
+  eq roDel(I, nil) = nil .
+  eq roDel(I, N NL) = if I == N then NL else N roDel(I, NL) fi .
+
+  ---- Set metadata " lex ( p1 ... pn )" on every declaration of key O. The
+  ---- leading space works around alpha166, which drops the first character of
+  ---- every metadata string in a transformer's result ("abc" arrives as "bc");
+  ---- NuITP finds "lex ( ... )" anywhere in the string, so the space is
+  ---- harmless once that is fixed.
+  op roSetLex : Module OpDeclSet RoOp NatList -> OpDeclSet .
+  eq roSetLex(M, none, O, P) = none .
+  eq roSetLex(M, (op F : TyL -> Ty [AtS] .) ODS, O, P)
+    = (if roKey(M, op F : TyL -> Ty [AtS] .) == O
+       then (op F : TyL -> Ty [AtS metadata(roLexStr(P))] .)
+       else (op F : TyL -> Ty [AtS] .) fi) roSetLex(M, ODS, O, P) .
+
+  op roLexStr : NatList -> String .
+  eq roLexStr(P) = " lex ( " + roShow(P) + ")" .
+
+  op roShow : NatList -> String .
+  eq roShow(nil) = "" .
+  eq roShow(N NL) = string(N, 10) + " " + roShow(NL) .
+
+  ------------------------------------------------------------------------------
+  ---- Messages
+  ------------------------------------------------------------------------------
+
+  op roNames : Set{RoOp} -> String .
+  eq roNames(noOp) = "" .
+  eq roNames(key(F, TyL, Ty) # OS) = " " + string(F) + roNames(OS) .
+
+  ---- Advisories about the numbered flat module: what `check rpo` still
+  ---- rejects, and which `set module` conditions it does not meet.
+  op roMsgs : Module -> SystemMsgList .
+  eq roMsgs(M)
+    = (if not roCheckable(M)
+       then advisory("RPO-ORDER: NuITP's check rpo reports an error on this module; it is returned numbered but unchecked.")
+       else if roFailures(M) == none then nil
+       else advisory("RPO-ORDER: no precedence found for the equations of"
+                     + roNames(roRoots(roInt(M), roFailures(M))) + ".") fi fi)
+      roSetModuleMsg(roSetModule(M)) .
+
+  op roSetModule : Module -> String .
+  eq roSetModule(M)
+    = (if checkMbs(M) then "" else " memberships are not supported;" fi)
+      + (if checkOps(M) then "" else " special, idem and iter attributes are not supported;" fi)
+      + (if checkEqs(M) then "" else " owise equations and non-equational conditions are not supported;" fi)
+      + (if checkPrecedence(M) then "" else " two operators that are not overloads share an rpo;" fi)
+      + (if checkSplit(M) then "" else " it does not split into constructors, variants and equations (equations on constructors must be variant);" fi) .
+
+  op roSetModuleMsg : String -> SystemMsgList .
+  eq roSetModuleMsg("") = nil .
+  eq roSetModuleMsg(Str) = advisory("RPO-ORDER: NuITP's set module would reject the result:" + Str) [owise] .
+
+  ------------------------------------------------------------------------------
+  ---- Structured result: options carry the attributes of every declaration
+  ------------------------------------------------------------------------------
+
+  ---- Options of a recursive call: '%rpo, then, for every declaration of the
+  ---- flat module that got attributes, F S1 ... Sn '%-> S N [ '%lex p1 ... pn ] '%%.
+  op roEncode : OpDeclSet OpDeclSet -> QidList .
+  eq roEncode(none, ODS') = nil .
+  eq roEncode((op F : TyL -> Ty [rpo(N) AtS] .) ODS, ODS')
+    = (if roHasDecl(F, TyL, Ty, ODS') then nil
+       else F TyL '%-> Ty qid(string(N, 10)) roEncodeLex(AtS) '%% fi) roEncode(ODS, ODS') .
+  eq roEncode((op F : TyL -> Ty [AtS] .) ODS, ODS') = roEncode(ODS, ODS') [owise] .
+
+  ---- The declaration was already numbered in the input (no need to pass it).
+  op roHasDecl : Qid TypeList Type OpDeclSet -> Bool .
+  eq roHasDecl(F, TyL, Ty, (op F : TyL -> Ty [rpo(N) AtS] .) ODS) = true .
+  eq roHasDecl(F, TyL, Ty, ODS) = false [owise] .
+
+  op roEncodeLex : AttrSet -> QidList .
+  ceq roEncodeLex(metadata(Str) AtS) = '%lex roLexQids(tokenize(Str))
+    if roIsLexStr(tokenize(Str)) .
+  eq roEncodeLex(AtS) = nil [owise] .
+
+  op roIsLexStr : QidList -> Bool .
+  eq roIsLexStr('lex '`( OPT) = true .
+  eq roIsLexStr(OPT) = false [owise] .
+
+  op roLexQids : QidList -> QidList .
+  eq roLexQids('lex '`( OPT) = roUntilClose(OPT) .
+  op roUntilClose : QidList -> QidList .
+  eq roUntilClose('`) OPT) = nil .
+  eq roUntilClose(Q OPT) = Q roUntilClose(OPT) [owise] .
+  eq roUntilClose(nil) = nil .
+
+  ---- Apply the options to the declarations of one module.
+  op roApply : OpDeclSet QidList -> OpDeclSet .
+  eq roApply(none, OPT) = none .
+  eq roApply((op F : TyL -> Ty [AtS] .) ODS, OPT)
+    = (if roHasRpo(AtS) then (op F : TyL -> Ty [AtS] .)
+       else (op F : TyL -> Ty [AtS roAttrs(F, TyL, Ty, OPT)] .) fi) roApply(ODS, OPT) .
+
+  ---- The attributes of one declaration in the options; none if absent.
+  op roAttrs : Qid TypeList Type QidList -> AttrSet .
+  eq roAttrs(F, TyL, Ty, nil) = none .
+  ceq roAttrs(F, TyL, Ty, OPT)
+    = if roFirst(OPT) == (F TyL '%-> Ty) then roEntryAttrs(roEntryRest(OPT, roLenQ(F TyL '%-> Ty)))
+      else roAttrs(F, TyL, Ty, roSkipEntry(OPT)) fi
+    if OPT =/= nil .
+
+  op roFirst : QidList -> QidList .
+  eq roFirst(Q OPT) = if Q == '%-> then Q roUntil1(OPT) else Q roFirst(OPT) fi .
+  eq roFirst(nil) = nil .
+  op roUntil1 : QidList -> QidList .
+  eq roUntil1(Q OPT) = Q .
+  eq roUntil1(nil) = nil .
+
+  op roLenQ : QidList -> Nat .
+  eq roLenQ(nil) = 0 .
+  eq roLenQ(Q OPT) = 1 + roLenQ(OPT) .
+
+  op roEntryRest : QidList Nat -> QidList .
+  eq roEntryRest(OPT, 0) = OPT .
+  eq roEntryRest(Q OPT, s N) = roEntryRest(OPT, N) .
+  eq roEntryRest(nil, N) = nil .
+
+  ---- N [ '%lex p1 ... pn ] '%% ...
+  op roEntryAttrs : QidList -> AttrSet .
+  eq roEntryAttrs(Q OPT)
+    = rpo(rat(string(Q), 10))
+      roLexAttr(roUntilEnd(OPT)) .
+
+  op roLexAttr : QidList -> AttrSet .
+  eq roLexAttr('%lex OPT) = metadata(roLexStr(roNats(OPT))) .
+  eq roLexAttr(OPT) = none [owise] .
+
+  op roNats : QidList -> NatList .
+  eq roNats(nil) = nil .
+  eq roNats(Q OPT) = rat(string(Q), 10) roNats(OPT) .
+
+  op roUntilEnd : QidList -> QidList .
+  eq roUntilEnd('%% OPT) = nil .
+  eq roUntilEnd(Q OPT) = Q roUntilEnd(OPT) [owise] .
+  eq roUntilEnd(nil) = nil .
+
+  op roSkipEntry : QidList -> QidList .
+  eq roSkipEntry('%% OPT) = OPT .
+  eq roSkipEntry(Q OPT) = roSkipEntry(OPT) [owise] .
+  eq roSkipEntry(nil) = nil .
+
+  ---- Imports: prelude modules, and modules whose operators all have rpo
+  ---- already, are kept; the rest are transformed with the same options.
+  op roImports : ImportList QidList -> ImportList .
+  eq roImports(nil, OPT) = nil .
+  eq roImports(Imp IL, OPT)
+    = (if roKeep(Imp) then Imp else 'RPO-ORDER(OPT)[Imp] fi) roImports(IL, OPT) .
+
+  op roKeep : Import -> Bool .
+  eq roKeep(protecting ME .) = roKeepME(ME) .
+  eq roKeep(extending ME .) = roKeepME(ME) .
+  eq roKeep(including ME .) = roKeepME(ME) .
+  eq roKeep(Imp) = true [owise] .
+
+  op roKeepME : ModuleExpression -> Bool .
+  eq roKeepME(Q) = roPrelude(Q) or-else roAllNumbered(getOps(upModule(Q, true))) .
+  eq roKeepME(ME) = false [owise] .
+
+  op roAllNumbered : OpDeclSet -> Bool .
+  eq roAllNumbered((op F : TyL -> Ty [AtS] .) ODS) = roHasRpo(AtS) and-then roAllNumbered(ODS) .
+  eq roAllNumbered(none) = true .
+
+  op roPrelude : Qid -> Bool .
+  eq roPrelude(Q)
+    = Q in ('ARRAY 'BIT-WIDTH 'BOOL 'BOOL-OPS 'BOOLEAN 'BOUND 'COMMON-MESSAGES
+            'CONFIGURATION 'CONVERSION 'COUNTER 'DEFAULT 'DIOPHANTINE 'DIRECTORY
+            'EXT-BOOL 'EXTENDED-META-LEVEL 'FILE 'FLOAT 'INDEX-PAIR
+            'INITIAL-EQUALITY-PREDICATE 'INT 'INT-MATRIX 'INT-VECTOR 'INTEGER
+            'LEXICAL 'LIST 'LIST-AND-SET 'LOOP-MODE 'LTL 'LTL-SIMPLIFIER
+            'MACHINE-INT 'MAP 'MATRIX 'META-CONDITION 'META-INTERPRETER 'META-LEVEL
+            'META-MODULE 'META-STRATEGY 'META-TERM 'META-VIEW 'MODEL-CHECKER
+            'MODULE-TRANSFORMER 'NAT 'NAT-LIST 'POWER 'PRNG 'PROCESS 'QID 'QID-LIST
+            'QID-SET 'RANDOM 'RAT 'REAL 'REAL-INTEGER 'RENAMED-INT 'SAT-SOLVER
+            'SATISFACTION 'SET 'SOCKET 'SORTABLE-LIST 'SORTABLE-LIST-AND-SET
+            'STD-STREAM 'STRICT-TOTAL-ORDER 'STRICT-WEAK-ORDER 'STRING 'STRING-LIST
+            'STRING-OPS 'SYSTEM-MESSAGE 'TERM-ORDER 'TIME 'TOTAL-ORDER
+            'TOTAL-PREORDER 'TRIV 'TRUTH 'TRUTH-VALUE 'TUPLE 'VECTOR
+            'VIEW-TRANSFORMER 'WEAKLY-SORTABLE-LIST) .
+
+  op _in_ : Qid QidList -> Bool .
+  eq Q in (OPT Q OPT') = true .
+  eq Q in OPT = false [owise] .
+
+  ---- The module with options applied to its own operators and its imports.
+  op roStructured : Module QidList -> Module .
+  eq roStructured(fmod H is IL sorts SS . SSDS ODS MAS EqS endfm, OPT)
+    = fmod H is roImports(IL, OPT) sorts SS . SSDS roApply(ODS, OPT) MAS EqS endfm .
+  eq roStructured(mod H is IL sorts SS . SSDS ODS MAS EqS RlS endm, OPT)
+    = mod H is roImports(IL, OPT) sorts SS . SSDS roApply(ODS, OPT) MAS EqS RlS endm .
+  eq roStructured(smod H is IL sorts SS . SSDS ODS MAS EqS RlS STDS STDFS endsm, OPT)
+    = smod H is roImports(IL, OPT) sorts SS . SSDS roApply(ODS, OPT) MAS EqS RlS STDS STDFS endsm .
+
+  ------------------------------------------------------------------------------
+  ---- Transformer entry
+  ----   RPO-ORDER[M]          structured result (the default)
+  ----   RPO-ORDER(flat)[M]    flattened result, prelude operators numbered too
+  ----   RPO-ORDER('%rpo ...)  recursive calls on imports (internal)
+  ------------------------------------------------------------------------------
+
+  op t : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
+    -> ModuleResult [metadata "transformer"] .
+  ---- Top call: number the flat module, apply to M, report on the flat result.
+  ceq t(M, nil, MEL, VL, PL, FM)
+    = {roStructured(M, '%rpo roEncode(getOps(M1), getOps(FM))), roMsgs(M1)}
+    if M1 := rpoOrder(FM) .
+  ceq t(M, 'flat, MEL, VL, PL, FM) = {M1, roMsgs(M1)}
+    if M1 := rpoOrder(FM) .
+  ---- Recursive call on an import.
+  eq t(M, '%rpo OPT, MEL, VL, PL, FM) = {roStructured(M, '%rpo OPT), nil} .
+  eq t(SM, OPT, MEL, VL, PL, FM)
+    = {nil, warning("RPO-ORDER expects one module, and either no options or `flat'.")} [owise] .
+endfm

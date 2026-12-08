@@ -1,0 +1,135 @@
+---- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch05-bst/bst.maude (strip-specs.py).
+---- Nipkow Ch.5 Unbalanced binary search trees — NuITP 1.0
+---- A binary search tree stores a natural number at each node. Every label
+---- in the left subtree is smaller than the node, and every label in the
+---- right subtree is greater.
+
+load nipkow-tree.maude
+set include BOOL off .
+
+fmod BST is
+  protecting NIPKOW-TREE .
+
+  vars X A B N : Nat .
+  vars L R T1 T2 T3 T4 : Tree .
+  var XS : List .
+
+  ---- Whether a natural number occurs in the tree.
+  op isIn : Tree Nat -> Bool  .
+  eq isIn(leaf, X) = False .
+  ceq isIn(node(L, A, R), X) = isIn(L, X) if X < A = True .
+  ceq isIn(node(L, A, R), X) = True if X === A = True .
+  ceq isIn(node(L, A, R), X) = isIn(R, X) if A < X = True .
+
+  ---- Insert a natural number. A number that is already present stays where it is.
+  op insert : Nat Tree -> Tree  .
+  eq insert(X, leaf) = node(leaf, X, leaf) .
+  ceq insert(X, node(L, A, R)) = node(insert(X, L), A, R) if X < A = True .
+  ceq insert(X, node(L, A, R)) = node(L, A, R) if X === A = True .
+  ceq insert(X, node(L, A, R)) = node(L, A, insert(X, R)) if A < X = True .
+
+  ---- The leftmost label of a non-empty tree, together with the tree that remains.
+  sort Split .
+  op split : Nat Tree -> Split [ctor] .
+  op key : Split -> Nat  .
+  op rest : Split -> Tree  .
+  eq key(split(A, R)) = A .
+  eq rest(split(A, R)) = R .
+
+  op splitMin : NeTree -> Split  .
+  eq splitMin(node(leaf, A, R)) = split(A, R) .
+  eq splitMin(node(node(T1, B, T2), A, R))
+    = split(key(splitMin(node(T1, B, T2))),
+             node(rest(splitMin(node(T1, B, T2))), A, R)) .
+
+  ---- Delete a natural number. The removed node is replaced by the leftmost label of its right subtree.
+  op delete : Nat Tree -> Tree  .
+  eq delete(X, leaf) = leaf .
+  ceq delete(X, node(L, A, R)) = node(delete(X, L), A, R) if X < A = True .
+  ceq delete(X, node(L, A, leaf)) = L if X === A = True .
+  ceq delete(X, node(L, A, node(T1, B, T2)))
+    = node(L, key(splitMin(node(T1, B, T2))), rest(splitMin(node(T1, B, T2))))
+    if X === A = True .
+  ceq delete(X, node(L, A, R)) = node(L, A, delete(X, R)) if A < X = True .
+
+  ---- Concatenate two trees in inorder.
+  ---- The recursive call joins the two inner children, which is not a subterm
+  ---- of either argument, so no precedence makes the book equation decrease.
+  ---- joinF decreases an extra natural number instead. join starts it at
+  ---- the sum of the sizes, so the fuel does not run out. Out of fuel, joinF
+  ---- hangs the right tree below the rightmost node of the left tree, which
+  ---- keeps the inorder for any fuel.
+  ----
+  ---- eq join(T, leaf) = T .
+  ---- eq join(leaf, node(T1, A, T2)) = node(T1, A, T2) .
+  ---- eq join(node(T1, A, T2), node(T3, B, T4))
+  ----   = joinNode(T1, A, join(T2, T3), B, T4) .
+  op join : Tree Tree -> Tree  .
+  op joinF : Nat Tree Tree -> Tree  .
+  op joinNode : Tree Nat Tree Nat Tree -> Tree  .
+
+  eq join(T1, T2) = joinF(size(T1) + size(T2), T1, T2) .
+
+  eq joinF(N, T1, leaf) = T1 .
+  eq joinF(N, leaf, node(T1, A, T2)) = node(T1, A, T2) .
+  eq joinF(N + 1, node(T1, A, T2), node(T3, B, T4))
+    = joinNode(T1, A, joinF(N, T2, T3), B, T4) .
+  eq joinF(0, node(T1, A, T2), node(T3, B, T4))
+    = node(T1, A, joinF(0, T2, node(T3, B, T4))) .
+
+  eq joinNode(T1, A, leaf, B, T4) = node(T1, A, node(leaf, B, T4)) .
+  eq joinNode(T1, A, node(T2, X, T3), B, T4)
+    = node(node(T1, A, T2), X, node(T3, B, T4)) .
+
+  ---- Delete a natural number by joining the two children of the removed node.
+  op delete2 : Nat Tree -> Tree  .
+  eq delete2(X, leaf) = leaf .
+  ceq delete2(X, node(L, A, R)) = node(delete2(X, L), A, R) if X < A = True .
+  ceq delete2(X, node(L, A, R)) = join(L, R) if X === A = True .
+  ceq delete2(X, node(L, A, R)) = node(L, A, delete2(X, R)) if A < X = True .
+
+  ---- Rotate right. The inorder of the tree does not change.
+  op rotR : Tree -> Tree  .
+  eq rotR(leaf) = leaf .
+  eq rotR(node(leaf, A, R)) = node(leaf, A, R) .
+  eq rotR(node(node(T1, A, T2), B, T3)) = node(T1, A, node(T2, B, T3)) .
+
+  ---- Rotate left. The inorder of the tree does not change.
+  op rotL : Tree -> Tree  .
+  eq rotL(leaf) = leaf .
+  eq rotL(node(L, A, leaf)) = node(L, A, leaf) .
+  eq rotL(node(T1, A, node(T2, B, T3))) = node(node(T1, A, T2), B, T3) .
+
+  ---- Insert a natural number into a strictly increasing list.
+  op insList : Nat List -> List  .
+  eq insList(X, nil) = X : nil .
+  ceq insList(X, A : XS) = X : A : XS if X < A = True .
+  ceq insList(X, A : XS) = A : XS if X === A = True .
+  ceq insList(X, A : XS) = A : insList(X, XS) if A < X = True .
+
+  ---- Delete the first occurrence of a natural number from a list.
+  op delList : Nat List -> List  .
+  eq delList(X, nil) = nil .
+  ceq delList(X, A : XS) = XS if X === A = True .
+  ceq delList(X, A : XS) = A : delList(X, XS) if X < A = True .
+  ceq delList(X, A : XS) = A : delList(X, XS) if A < X = True .
+
+  ---- Strictly increasing. The inorder of a search tree has this property.
+  ---- The list operation sorted allows equal neighbours.
+  op sortedLt : List -> Bool  .
+  eq sortedLt(nil) = True .
+  eq sortedLt(X : nil) = True .
+  eq sortedLt(X : A : XS) = (X < A) and sortedLt(A : XS) .
+
+  ---- Every element of the list is smaller than the number.
+  op allLt : List Nat -> Bool  .
+  eq allLt(nil, A) = True .
+  eq allLt(X : XS, A) = (X < A) and allLt(XS, A) .
+
+  ---- The number is smaller than the head of the list, if there is one.
+  op headGt : Nat List -> Bool  .
+  eq headGt(A, nil) = True .
+  eq headGt(A, X : XS) = A < X .
+endfm
+
+set include BOOL off .

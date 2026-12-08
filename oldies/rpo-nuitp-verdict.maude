@@ -1,0 +1,1004 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/alpha166/maude rpo-nuitp.maude
+---- RPO-NUITP[M]: RPO[M] (rpo.maude), with NuITP's verdict on it. NuITP's
+---- check rpo is copied below (RPO-CHECK), so NuITP is not needed. Its order
+---- is not RPO's: NuITP puts unities below constructors and constructors
+---- below defined operators, whatever the numbers, where RPO uses the classes
+---- only to break ties (see rpo.maude). On the flattened module with RPO's
+---- attributes, RPO-NUITP gives RPO's advisories, and
+----   1. Verdict (rpnMsgs). NuITP's check rpo on the result, as the `check rpo`
+----      command does it: every operator has an rpo, every lex list is a
+----      permutation, every equation is oriented. An advisory says whether it
+----      accepts the result, or names the operators whose equations it
+----      rejects, and those of the ones its ordering orients the other way,
+----      or says that it cannot check the module (when the equations do not
+----      fit the signature).
+----   2. set module (rpnSetModuleMsg). An advisory lists the conditions of
+----      NuITP's `set module` that the result does not meet (memberships;
+----      special, idem and iter attributes; owise equations and conditions
+----      other than equalities; two operators that are not overloads with the
+----      same rpo; the split into constructors, variants and equations). The
+----      transformer does nothing about them; they only tell whether NuITP will
+----      take the module.
+---- The result is RPO[M]'s. (Until Nov 2026 RPO-NUITP repaired RPO's result
+---- with NuITP's ordering; that version is oldies/rpo-nuitp-ctor-classes.maude,
+---- and the repair is now RPO's, with RPO's order.)
+---- Usage: make N is RPO-NUITP[M] endm
+---- NuITP itself is not needed: its check is copied below (RPO-CHECK).
+---- Tests: rpo-test/rpo-nuitp-test.maude ; policy: tests/TESTING.md.
+
+sload rpo-own-check.maude
+
+---- ===========================================================================
+---- NuITP's check rpo, copied from NuITP (NuITP-repo.maude, Sep 20th 2026
+---- build) with only what it needs, so that NuITP does not have to be loaded.
+----   RPN-META    helpers of NuITP-BASIC and NuITP-META-LEVEL (term sets,
+----               getOp, getVars, isAC?, ...), verbatim.
+----   RPN-RPO     NuITP-RPO, verbatim: the ordering (checkRPO, AC-RPO, acEq),
+----               lex statuses (checkLexSignature).
+----   RPN-MODULE  the checks of `set module` (NuITP-CHECK-MODULE) with what
+----               they use from NuITP-UTILS, verbatim, except checkSplit, which
+----               states the conditions of splitTheory directly.
+----   RPO-CHECK   ours: rpoFailures and checkRpo, the equation check of `check
+----               rpo` (checkRPOEquations), stated directly.
+---- NuITP checks the equations on an internal module (initInternal) and as
+---- clauses (orient, hClassify). For the check that comes to: M with its
+---- polymorphic operators expanded to every kind, and an executable equation
+---- L = R if C passes when L > R, L is not a variable, the variables of R and
+---- of the equality conditions of C occur in L, and L is greater than both
+---- sides of those conditions (other conditions are ignored). Not copied:
+---- what NuITP does with nonexec equations (hypotheses, or assoc/comm
+---- attributes when they state those axioms), and the matching form it gives
+---- to equations with AC subterms (optimal), which it undoes before the check
+---- (userEqs). On the Nipkow specs and the manual/book examples, the copy
+---- gives NuITP's verdict wherever NuITP can check; it also checks the
+---- modules for which NuITP cannot build its internal module (iter
+---- operators, for instance), and rejects them all.
+---- cond6 of NuITP-RPO solves linear inequalities with the SMT solver
+---- (metaCheck on INTEGER), hence smt.maude; it leaves `set include BOOL` off.
+---- ===========================================================================
+
+sload smt.maude
+set include BOOLEAN off .
+
+fmod RPN-META is
+    pr META-LEVEL .
+    pr CONVERSION .
+    pr LEXICAL .
+
+    var M : Module .
+    vars F : Qid .
+    vars OPDS OPDS' : OpDeclSet .
+    var EQS : EquationSet .
+    vars TY TY' TY1 TY2 : Type .
+    vars TYL TYL1 TYL2 : TypeList .
+    vars NTYL NTYL1 NTYL2 : NeTypeList .
+    var N : Nat .
+    var AT : Attr .
+    vars ATS ATS1 : AttrSet .
+    var C : Constant .
+    var V : Variable .
+    vars T T' LHS RHS : Term .
+    var NTL : NeTermList .
+    var COND : Condition .
+    var S : Sort .
+    vars TL : TermList .
+    vars TS TS' : TermSet .
+    var NTS : NeTermSet .
+    var OPD : OpDecl .
+    var STR : String .
+    var Q : Qid .
+    var H : Header .
+    var IL : ImportList .
+    var SS : SortSet .
+    var SSDS : SubsortDeclSet .
+    var MAS : MembAxSet .
+    var EQS' : EquationSet .
+    var RLS : RuleSet .
+    var STDS : StratDeclSet .
+    var STDFS : StratDefSet .
+
+    sorts NeTermSet TermSet .
+    subsort Term < NeTermSet < TermSet .
+
+    op mt : -> TermSet [ ctor ] .
+    op _;;_ : TermSet TermSet -> TermSet [ assoc comm id: mt ] .
+    op _;;_ : NeTermSet TermSet -> NeTermSet [ assoc comm id: mt ] .
+    eq T:Term ;; T:Term = T:Term .
+
+    sorts NeTermMSet TermMSet .
+    subsort NeTermSet < NeTermMSet < TermMSet .
+    subsort TermSet < TermMSet .
+
+    op _;;;_ : TermMSet TermMSet -> TermMSet [ assoc comm id: mt ] .
+    op _;;;_ : NeTermMSet TermMSet -> NeTermMSet [ assoc comm id: mt ] .
+
+    op setOps : Module OpDeclSet -> Module .
+    eq setOps(fmod H is IL sorts SS . SSDS OPDS MAS EQS endfm, OPDS') = fmod H is IL sorts SS . SSDS OPDS' MAS EQS endfm .
+    eq setOps(mod H is IL sorts SS . SSDS OPDS MAS EQS RLS endm, OPDS') = mod H is IL sorts SS . SSDS OPDS' MAS EQS RLS endm .
+    eq setOps(smod H is IL sorts SS . SSDS OPDS MAS EQS RLS STDS STDFS endsm, OPDS') = smod H is IL sorts SS . SSDS OPDS' MAS EQS RLS STDS STDFS endsm .
+    eq setOps(fth Q is IL sorts SS . SSDS OPDS MAS EQS endfth, OPDS') = fth Q is IL sorts SS . SSDS OPDS' MAS EQS endfth .
+    eq setOps(th Q is IL sorts SS . SSDS OPDS MAS EQS RLS endth, OPDS') = th Q is IL sorts SS . SSDS OPDS' MAS EQS RLS endth .
+    eq setOps(sth H is IL sorts SS . SSDS OPDS MAS EQS RLS STDS STDFS endsth, OPDS') = sth H is IL sorts SS . SSDS OPDS' MAS EQS RLS STDS STDFS endsth .
+    eq setOps(M, OPDS) = M [ owise ] .
+
+    op setEqs : Module EquationSet -> Module .
+    eq setEqs(fmod H is IL sorts SS . SSDS OPDS MAS EQS endfm, EQS') = fmod H is IL sorts SS . SSDS OPDS MAS EQS' endfm .
+    eq setEqs(mod H is IL sorts SS . SSDS OPDS MAS EQS RLS endm, EQS') = mod H is IL sorts SS . SSDS OPDS MAS EQS' RLS endm .
+    eq setEqs(smod H is IL sorts SS . SSDS OPDS MAS EQS RLS STDS STDFS endsm, EQS') = smod H is IL sorts SS . SSDS OPDS MAS EQS' RLS STDS STDFS endsm .
+    eq setEqs(fth Q is IL sorts SS . SSDS OPDS MAS EQS endfth, EQS') = fth Q is IL sorts SS . SSDS OPDS MAS EQS' endfth .
+    eq setEqs(th Q is IL sorts SS . SSDS OPDS MAS EQS RLS endth, EQS') = th Q is IL sorts SS . SSDS OPDS MAS EQS' RLS endth .
+    eq setEqs(sth H is IL sorts SS . SSDS OPDS MAS EQS RLS STDS STDFS endsth, EQS') = sth H is IL sorts SS . SSDS OPDS MAS EQS' RLS STDS STDFS endsth .
+    eq setEqs(M, EQS) = M [ owise ] .
+
+    op getOp : Module Term ~> OpDecl .
+    eq getOp(M, V) = none .
+    eq getOp(M, T) = getOp'(setEqs(M, none), T) [ owise ] .
+
+    op getOp' : Module Term ~> OpDecl [ memo ] .
+    eq getOp'(M, T) = getOp'(M, T, getType(metaNormalize(M, T)), getOps(M), none) .
+
+    op getOp' : Module Term Type OpDeclSet OpDeclSet ~> OpDecl .
+    eq getOp'(M, T, TY, none, OPD) = OPD .
+   ceq getOp'(M, C, TY, (op F : nil -> TY [ ATS ] .) OPDS, OPDS') = (op F : nil -> TY [ ATS ] .) if getName(C) == F .
+   ceq getOp'(M, F[NTL], TY, (op F : NTYL -> TY' [ ATS ] .) OPDS, none) = getOp'(M, F[NTL], TY, OPDS, (op F : NTYL -> TY' [ ATS ] .))
+        if sameKind(M, TY, TY') and-then metaMatch(M, F[fresh("NuITP-OPT", NTYL, 0)], F[NTL], nil, 0) :: Substitution .
+   ceq getOp'(M, F[NTL], TY, (op F : NTYL -> TY [ ATS ] .) OPDS, (op F : NTYL1 -> TY1 [ ATS1 ] .)) = getOp'(M, F[NTL], TY, OPDS, (op F : NTYL -> TY [ ATS ] .))
+        if (TY1 =/= TY) and-then metaMatch(M, F[fresh("NuITP-OPT", NTYL, 0)], F[NTL], nil, 0) :: Substitution .
+   ceq getOp'(M, F[NTL], TY, (op F : NTYL -> TY1 [ ATS ] .) OPDS, (op F : NTYL1 -> TY1 [ ATS1 ] .)) = getOp'(M, F[NTL], TY, OPDS, (op F : NTYL -> TY1 [ ATS ] .))
+        if sameKind(M, TY, TY1) and-then metaMatch(M, F[fresh("NuITP-OPT", NTYL, 0)], F[NTL], nil, 0) :: Substitution
+        /\ metaMatch(M, F[fresh("NuITP-OPT", NTYL1, 0)], F[fresh("NuITP-OPT", NTYL, 0)], nil, 0) :: Substitution
+        /\ not(metaMatch(M, F[fresh("NuITP-OPT", NTYL, 0)], F[fresh("NuITP-OPT", NTYL1, 0)], nil, 0) :: Substitution) .
+    eq getOp'(M, T, TY, OPD OPDS, OPDS') = getOp'(M, T, TY, OPDS, OPDS') [ owise ] .
+
+    op getVars : Condition -> TermSet .
+    op getVars : TermList -> TermSet .
+    op getVars : TermSet -> TermSet .
+    eq getVars((nil).Condition) = mt .
+    eq getVars(empty) = mt .
+    eq getVars(mt) = mt .
+    eq getVars(C) = mt .
+    eq getVars(V) = V .
+    eq getVars(F[NTL]) = getVars(NTL) .
+    eq getVars((T, NTL)) = getVars(T) ;; getVars(NTL) .
+    eq getVars((T ;; NTS)) = getVars(T) ;; getVars(NTS) .
+    eq getVars((T : S) /\ COND) = getVars(T) ;; getVars(COND) .
+    eq getVars((T = T') /\ COND) = getVars(T) ;; getVars(T') ;; getVars(COND) .
+    eq getVars((T => T') /\ COND) = getVars(T) ;; getVars(T') ;; getVars(COND) .
+    eq getVars((T' := T) /\ COND) = getVars(T) ;; getVars(T') ;; getVars(COND) .
+
+    op fresh : String TypeList Nat -> TermList .
+    eq fresh(STR, nil, N) = empty .
+    eq fresh(STR, TY TYL, N) = qid(STR + string(N, 10) + ":" + substr(string(TY), 0, length(string(TY)))) , fresh(STR, TYL, s(N)) .
+
+    op _in_ : AttrSet AttrSet -> Bool .
+    eq AT in AT ATS = true .
+    eq AT in ATS = false [ owise ] .
+
+    op _in_ : Term TermList -> Bool .
+    eq T in T = true .
+    eq T in F[NTL] = (T == F[NTL]) or-else (T in NTL) .
+    eq T in (T',NTL) = T in T' or-else T in NTL .
+    eq T in TL = false [ owise ] .
+
+    op _in_ : TermSet TermSet -> Bool .
+    eq TS in (TS ;; TS') = true .
+    eq TS in TS' = false [ owise ] .
+
+    op _in_ : TermList TermSet -> Bool .
+    eq empty in (TS) = true .
+    eq (T,NTL) in TS = (T in TS) and-then (NTL in TS) .
+
+    op size : TermSet -> Nat .
+    op size : TermList -> Nat .
+    eq size((mt).TermSet) = 0 .
+    eq size((empty).TermList) = 0 .
+    eq size((T,TL)) = s(size(TL)) .
+    eq size(T ;; TS) = s(size(TS)) .
+
+    op sameKindList : Module TypeList TypeList -> Bool .
+    eq sameKindList(M, nil, nil) = true .
+    eq sameKindList(M, TY1, TY2) = sameKind(M, TY1, TY2) .
+    eq sameKindList(M, (TY1 NTYL1), (TY2 NTYL2)) = sameKind(M, TY1, TY2) and-then sameKindList(M, NTYL1, NTYL2) .
+    eq sameKindList(M, TYL1, TYL2) = false [ owise ] .
+
+    op list2mset : TermList -> TermMSet .
+    op list2mset : NeTermList -> NeTermMSet .
+    eq list2mset(empty) = mt .
+    eq list2mset(T) = T .
+    eq list2mset((T,NTL)) = T ;;; list2mset(NTL) .
+
+    op getAllLHS : EquationSet -> TermSet .
+    eq getAllLHS(none) = mt .
+    eq getAllLHS((eq LHS = RHS [ ATS ] .) EQS) = LHS ;; getAllLHS(EQS) .
+    eq getAllLHS((ceq LHS = RHS if COND [ ATS ] .) EQS) = LHS ;; getAllLHS(EQS) .
+
+    op isA? : Module Term -> Bool .
+    eq isA?(M, T) = isA?(getOp(M, T)) .
+
+    op isA? : OpDeclSet -> Bool .
+    eq isA?((op F : TYL -> TY [ assoc ATS ] .)) = not(comm in ATS) .
+    eq isA?(OPDS) = false [ owise ] .
+
+    op isAvC? : Module Term -> Bool .
+    eq isAvC?(M, T) = isAvC?(getOp(M, T)) .
+
+    op isAvC? : OpDeclSet -> Bool .
+    eq isAvC?((op F : TYL -> TY [ assoc ATS ] .)) = not(comm in ATS) .
+    eq isAvC?((op F : TYL -> TY [ comm ATS ] .)) = not(assoc in ATS) .
+    eq isAvC?(OPDS) = false [ owise ] .
+
+    op isAC? : Module Term -> Bool .
+    eq isAC?(M, T) = isAC?(getOp(M, T)) .
+
+    op isAC? : OpDeclSet -> Bool .
+    eq isAC?((op F : TYL -> TY [ assoc comm ATS ] .)) = true .
+    eq isAC?(OPDS) = false [ owise ] .
+
+    op isAC? : Qid OpDeclSet -> Bool .
+    eq isAC?(F, (op F : TYL -> TY [ assoc comm ATS ] .) OPDS) = true .
+    eq isAC?(F, OPDS) = false [ owise ] .
+endfm
+
+fmod RPN-RPO is
+    pr RPN-META .
+
+    var M : Module .
+    vars N N' RPO1 RPO2 : Nat .
+    var NZ : NzNat .
+    vars LEX LEX1 LEX2 : NatList .
+    var NENL : NeNatList .
+    vars F F1 F2 Q Q1 Q2 : Qid .
+    vars QL QL1 QL2 : QidList .
+    var C : Constant .
+    vars V V1 V2 : Variable .
+    vars S T T1 T2 T3 LHS RHS : Term .
+    vars TL TL1 TL2 : TermList .
+    vars NGTL1 NGTL2 : NeGroundTermList .
+    vars NTL NTL1 NTL2 : NeTermList .
+    vars NTMS NTMS1 NTMS2 : NeTermMSet .
+    vars TMS TMS1 TMS2 : TermMSet .
+    var NTS : NeTermSet .
+    var STR : String .
+    vars TYL TYL1 TYL2 : TypeList .
+    var NTYL2 : NeTypeList .
+    vars TY TY1 TY2 : Type .
+    vars ATS ATS1 ATS2 : AttrSet .
+    var OPDS : OpDeclSet .
+    var TS : TermSet .
+    vars RPOT RPOT1 RPOT2 : RPOTuple .
+
+    sort RPOTuple .
+    op {_,_,_,_,_,_} : Term Qid Nat NatList Type OpDeclSet -> RPOTuple [ ctor ] .
+
+    op getType : RPOTuple -> Type .
+    eq getType({ T, Q, N, LEX, TY, OPDS }) = TY .
+
+    op _>f_ : RPOTuple RPOTuple -> Bool .
+    eq { T1, Q1, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'variable, RPO2, LEX2, TY2, none } = true .
+    eq { T1, 'variable, RPO1, LEX1, TY1, none } >f { T2, 'unity, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'variable, RPO1, LEX1, TY1, none } >f { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'variable, RPO1, LEX1, TY1, none } >f { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'variable, RPO1, LEX1, TY1, none } >f { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'variable, RPO1, LEX1, TY1, none } >f { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'unity, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'unity, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = RPO1 > RPO2 .
+    eq { T1, 'unity, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'unity, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'unity, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'unity, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'ctor, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'unity, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = true .
+    eq { T1, 'ctor, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = RPO1 > RPO2 .
+    eq { T1, 'ctor, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'ctor, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'ctor, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'skolem, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'unity, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = true .
+    eq { T1, 'skolem, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = true .
+    eq { T1, 'skolem, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = RPO1 < RPO2 .
+    eq { T1, 'skolem, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'skolem, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'defined, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'unity, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = true .
+    eq { T1, 'defined, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = true .
+    eq { T1, 'defined, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = true .
+    eq { T1, 'defined, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = RPO1 > RPO2 .
+    eq { T1, 'defined, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+    eq { T1, 'special, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'unity, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = true .
+    eq { T1, 'special, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = true .
+    eq { T1, 'special, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = true .
+    eq { T1, 'special, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = true .
+    eq { T1, 'special, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) } = false .
+
+    op checkRPO : Module Term Term -> [Bool] .
+    eq checkRPO(M, S, T) = checkRPO(M, getRPO(M, getTerm(metaNormalize(M, S))), getRPO(M, getTerm(metaNormalize(M, T)))) .
+
+    op checkRPO : Module RPOTuple RPOTuple -> [Bool] .
+   ceq checkRPO(M, { F1[NTL1], Q1, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { F2[NTL2], Q2, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = 
+        checkRPOAvC(M, { F1[NTL1], Q1, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { F2[NTL2], Q2, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) })
+        or-else
+        (
+            acEq(M, F1[NTL1], F2[NTL2])
+            and-then (NTL1 >lex{M | nil} NTL2)
+        )
+
+    if isA?((op F1 : TYL1 -> TY1 [ ATS1 ] .)) and-then isA?((op F2 : TYL2 -> TY2 [ ATS2 ] .))
+       and-then sameHead(M, (op F1 : TYL1 -> TY1 [ ATS1 ] .), (op F2 : TYL2 -> TY2 [ ATS2 ] .)) .
+    eq checkRPO(M, RPOT1, RPOT2) = checkRPOAvC(M, RPOT1, RPOT2) [ owise ] .
+
+    op acEq : Module Term Term -> Bool .
+    eq acEq(M, T, T) = true .
+    eq acEq(M, F[NTL1], F[NTL2]) = if isAC?(M, F[NTL1]) or-else isAvC?(M, F[NTL1]) then acEqMSet(M, list2mset(NTL1), list2mset(NTL2)) else acEqList(M, NTL1, NTL2) fi .
+    eq acEq(M, S, T) = false [ owise ] .
+
+    op acEqList : Module TermList TermList -> Bool .
+    eq acEqList(M, empty, empty) = true .
+    eq acEqList(M, (T1,TL1), (T2,TL2)) = acEq(M, T1, T2) and-then acEqList(M, TL1, TL2) .
+    eq acEqList(M, TL1, TL2) = false [ owise ] .
+
+    op acEqMSet : Module TermMSet TermMSet -> Bool .
+    eq acEqMSet(M, mt, mt) = true .
+   ceq acEqMSet(M, (T1 ;;; TMS1), (T2 ;;; TMS2)) = true if acEq(M, T1, T2) /\ acEqMSet(M, TMS1, TMS2) .
+    eq acEqMSet(M, TMS1, TMS2) = false [ owise ] .
+
+    op checkRPOAvC : Module RPOTuple RPOTuple -> [Bool] .
+    eq checkRPOAvC(M, RPOT, RPOT) = false .
+    eq checkRPOAvC(M, { T1, 'variable, RPO1, LEX1, TY1, none }, { T2, 'variable, RPO2, LEX2, TY2, none }) = false .
+    eq checkRPOAvC(M, { T1, 'variable, RPO1, LEX1, TY1, none }, { T2, 'unity, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = not(sortLeq(M, TY2, TY1)) and-then unitiesAbove?(M, T2, TY1, unities(M, getOps(M))) .
+    eq checkRPOAvC(M, { T1, 'variable, RPO1, LEX1, TY1, none }, { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'variable, RPO1, LEX1, TY1, none }, { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'variable, RPO1, LEX1, TY1, none }, { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'variable, RPO1, LEX1, TY1, none }, { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, Q1, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'variable, RPO2, LEX2, TY2, none }) = T2 in getVars(T1) .
+    eq checkRPOAvC(M, { T1, 'unity, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'unity, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = if TY1 =/= TY2 and-then sortLeq(M, TY1, TY2) then true else if TY1 =/= TY2 and-then sortLeq(M, TY2, TY1) then false else RPO1 > RPO2 fi fi .
+    eq checkRPOAvC(M, { T1, 'unity, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'unity, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'unity, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'unity, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'ctor, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'unity, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = true .
+    eq checkRPOAvC(M, { T1, 'ctor, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = RPO1 > RPO2 .
+    eq checkRPOAvC(M, { T1, 'ctor, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'ctor, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'ctor, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'skolem, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'unity, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = true .
+    eq checkRPOAvC(M, { T1, 'skolem, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = true .
+    eq checkRPOAvC(M, { T1, 'skolem, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = RPO1 < RPO2 .
+    eq checkRPOAvC(M, { T1, 'skolem, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'skolem, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'defined, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'unity, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = true .
+    eq checkRPOAvC(M, { T1, 'defined, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = true .
+    eq checkRPOAvC(M, { T1, 'defined, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = true .
+    eq checkRPOAvC(M, { T1, 'defined, RPO1, LEX1, TY1, (op F1 : nil -> TY1 [ ATS1 ] .) }, { T2, 'defined, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = RPO1 > RPO2 .
+    eq checkRPOAvC(M, { T1, 'defined, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'special, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = false .
+    eq checkRPOAvC(M, { T1, 'special, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'unity, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = true .
+    eq checkRPOAvC(M, { T1, 'special, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'ctor, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = true .
+    eq checkRPOAvC(M, { T1, 'special, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'skolem, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = true .
+    eq checkRPOAvC(M, { T1, 'special, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, 'defined, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = true .
+    eq checkRPOAvC(M, { T1, Q1, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, Q2, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) = 
+        (
+            cond1(M, T1, T2) 
+            or-else
+            cond2(M, { T1, Q1, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, Q2, RPO2, LEX2, TY2, (op F2 : TYL2 -> TY2 [ ATS2 ] .) }) 
+            or-else
+            (
+                sameHead(M, (op F1 : TYL1 -> TY1 [ ATS1 ] .), (op F2 : TYL2 -> TY2 [ ATS2 ] .))
+                and-then 
+                (
+                    if isAC?((op F1 : TYL1 -> TY1 [ ATS1 ] .)) or-else isA?((op F1 : TYL1 -> TY1 [ ATS1 ] .))
+                    then 
+                        cond5(M, embSmall(M, T1), T2) or-else
+                        cond6(M, T1, T2, embSmall(M, T2))
+                    else 
+                        if isAvC?((op F1 : TYL1 -> TY1 [ ATS1 ] .))
+                        then cond4(M, T1, T2)
+                        else cond3(M, T1, T2, LEX1)
+                        fi
+                    fi
+                )
+            )
+        ) [ owise ] .
+
+    --- works with (polymorphic) overloading
+    op sameHead : Module OpDecl OpDecl -> Bool .
+    eq sameHead(M, (op F1 : TYL1 -> TY1 [ ATS1 ] .),(op F1 : TYL1 -> TY1 [ ATS1 ] .)) = true .
+    eq sameHead(M, (op F : TYL1 -> TY1 [ ATS1 metadata("poly") ] .),(op F : TYL2 -> TY2 [ ATS2 metadata("poly") ] .)) = true .
+   ceq sameHead(M, (op F : TYL1 -> TY1 [ ATS1 ] .),(op F : TYL2 -> TY2 [ ATS2 ] .)) = true
+        if sameKind(M, TY1, TY2)
+        /\ sameKindList(M, TYL1, TYL2) .
+    eq sameHead(M, (op F1 : TYL1 -> TY1 [ ATS1 ] .),(op F2 : TYL2 -> TY2 [ ATS2 ] .)) = false [ owise ] .
+
+    --- s_i =_AC t_i for all i < j, and either s_j > t_j or j = m+1
+    op _>lex{_|_}_ : TermList Module NatList TermList -> Bool .
+    eq empty >lex{M | LEX} empty = false .
+    eq (T1,TL1) >lex{M | LEX} empty = true .
+    eq empty >lex{M | LEX} (T2,TL2) = false .
+    eq (T1,TL1) >lex{M | nil} (T2,TL2) = checkRPO(M, T1, T2) or-else ((T1 == T2) and-then (TL1 >lex{M | nil} TL2)) .
+    eq NTL1 >lex{M | NENL} NTL2 = 
+        if checkLex(size(NTL1), NENL) and-then (size(NTL1) == size(NTL2))
+        then sortLex(NTL1, NENL) >lex{M | nil} sortLex(NTL2, NENL) 
+        else NTL1 >lex{M | nil} NTL2 
+        fi [ owise ] .
+
+    op checkLex : Nat NeNatList -> Bool .
+    eq checkLex(N, (LEX N' LEX1 N' LEX2)) = false .
+    eq checkLex(N, NENL) = (size(NENL) == N) and-then checkLex'(N, NENL) [ owise ] .
+
+    op checkLex' : Nat NatList -> Bool .
+    eq checkLex'(N, nil) = true .
+    eq checkLex'(N, (0 LEX)) = false .
+    eq checkLex'(N, (NZ LEX)) = (N >= NZ) and-then checkLex'(N, LEX) .
+
+    op sortLex : NeTermList NatList -> NeTermList .
+    eq sortLex(NTL, nil) = empty .
+    eq sortLex(NTL, (s(N) LEX)) = getTermLex(NTL, N) , sortLex(NTL, LEX) .
+
+    op getTermLex : NeTermList Nat -> Term .
+    eq getTermLex((T,TL), 0) = T .
+    eq getTermLex((T,TL), s(N)) = getTermLex(TL, N) .
+
+    op _>>{_}_ : TermMSet Module TermMSet -> Bool .
+    eq (NTMS ;;; TMS1) >>{M} (NTMS ;;; TMS2) = TMS1 >>{M} TMS2 .
+    eq (TMS1) >>{M} (TMS2) = TMS1 >>'{M} TMS2 [ owise ] .
+
+    op _>>'{_}_ : TermMSet Module TermMSet -> Bool .
+    eq mt >>'{M} mt = false .
+    eq NTMS1 >>'{M} mt = true .
+    eq mt >>'{M} NTMS2 = false .
+   ceq (T1 ;;; TMS1) >>'{M} (T2 ;;; TMS2) = (T1 ;;; TMS1) >>'{M} TMS2 if checkRPO(M, T1, T2) .
+    eq (TMS1 >>'{M} NTMS2) = false [ owise ] .
+
+    op _>>={_}_ : TermMSet Module TermMSet -> Bool .
+    eq (NTMS ;;; TMS1) >>={M} (NTMS ;;; TMS2) = TMS1 >>={M} TMS2 .
+    eq TMS1 >>={M} TMS2 = TMS1 >>='{M} TMS2 [ owise ] .
+
+    op _>>='{_}_ : TermMSet Module TermMSet -> Bool .
+    eq mt >>='{M} mt = true .
+    eq NTMS1 >>='{M} mt = true .
+    eq mt >>='{M} NTMS2 = false .
+   ceq (T1 ;;; TMS1) >>='{M} (T2 ;;; TMS2) = (T1 ;;; TMS1) >>='{M} TMS2 if checkRPO(M, T1, T2) .
+    eq (TMS1 >>='{M} NTMS2) = false [ owise ] .
+
+    --- filter 0-arity
+    op cond1 : Module Term Term -> Bool .
+    eq cond1(M, C, T2) = false .
+    eq cond1(M, V, T2) = false .
+    eq cond1(M, F[NTL], T2) = cond1'(M, NTL, T2) .
+
+    --- s_i >= t for some i in { 1..n }
+    op cond1' : Module NeTermList Term -> Bool .
+    eq cond1'(M, V1, V2) = false . --- not(sortLeq(M, getType(V1), getType(V2))) .
+    eq cond1'(M, V, C) = false .
+    eq cond1'(M, V, F[NTL]) = false .
+    eq cond1'(M, S, T) = (S == T) or-else checkRPO(M, S, T) [ owise ] .
+    eq cond1'(M, (S,NTL), T) = cond1'(M, S, T) or-else cond1'(M, NTL, T) .
+
+    --- f > g and cond2'
+    op cond2 : Module RPOTuple RPOTuple -> Bool .
+    eq cond2(M, { T1, Q1, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { T2, Q2, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) = 
+        ({ T1, Q1, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { T2, Q2, RPO2, LEX2, TY2, (op F2 : nil -> TY2 [ ATS2 ] .) }) .
+    eq cond2(M, { T1, Q1, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) }, { F2[NTL2], Q2, RPO2, LEX2, TY2, (op F2 : NTYL2 -> TY2 [ ATS2 ] .) }) = 
+        ({ T1, Q1, RPO1, LEX1, TY1, (op F1 : TYL1 -> TY1 [ ATS1 ] .) } >f { F2[NTL2], Q2, RPO2, LEX2, TY2, (op F2 : NTYL2 -> TY2 [ ATS2 ] .) })
+        and-then
+        cond2'(M, T1, NTL2) [ owise ] .
+
+    --- s > t_i for all i in { 1..m }
+    op cond2' : Module Term NeTermList -> Bool .
+    eq cond2'(M, S, T) = checkRPO(M, S, T) .
+    eq cond2'(M, S, (T,NTL)) = cond2'(M, S, T) and-then cond2'(M, S, NTL) .
+
+    --- sameHead, fnoAC, Lex
+    op cond3 : Module Term Term NatList -> Bool .
+    eq cond3(M, F[NTL1], F[NTL2], LEX) = (NTL1 >lex{M | LEX} NTL2) and-then cond2'(M, F[NTL1], NTL2) .
+    eq cond3(M, T1, T2, LEX) = false [ owise ] .
+
+    --- sameHead, fnoAC, Mul
+    op cond4 : Module Term Term -> Bool .
+    eq cond4(M, F1[NTL1], F2[NTL2]) = list2mset(NTL1) >>{M} list2mset(NTL2) .
+
+    --- sameHead, fAC
+    --- fAC
+    op cond5 : Module TermSet Term -> Bool .
+    eq cond5(M, mt, T) = false .
+    eq cond5(M, S, T) = (S == T) or-else checkRPO(M, S, T) .
+    eq cond5(M, (S ;; NTS), T) = cond1'(M, S, T) or-else cond5(M, NTS, T) .
+
+    --- sameHead, fAC
+    --- fAC, s > embSmall(t)
+    op cond6 : Module Term Term TermSet -> Bool .
+    eq cond6(M, F[NTL1], F[NTL2], (T ;; TS)) = checkRPO(M, F[NTL1], T) and-then cond6(M, F[NTL1], F[NTL2], TS) .
+    eq cond6(M, F[NGTL1], F[NGTL2], mt) = (bigHead(M, F[NGTL1]) >>={M} bigHead(M, F[NGTL2])) and-then
+        (
+            (bigHead(M, F[NGTL1]) >>{M} bigHead(M, F[NGTL2])) or-else
+            (size(NGTL1) > size(NGTL2)) or-else
+            (size(NGTL1) == size(NGTL2) and-then (list2mset(NGTL1) >>{M} list2mset(NGTL2)))
+        ) .
+    eq cond6(M, F[NTL1], F[NTL2], mt) = (noSmallHead(M, F[NTL1]) >>={M} noSmallHead(M, F[NTL2])) and-then
+        (
+            (bigHead(M, F[NTL1]) >>{M} bigHead(M, F[NTL2])) 
+            or-else
+            checkExt(upModule('INTEGER, false), '_>_, getDiophIneq(NTL1), getDiophIneq(NTL2), 'true.Boolean, getVars(getDiophIneq(NTL1)) ;; getVars(getDiophIneq(NTL2))) 
+            or-else 
+            (
+                checkExt(upModule('INTEGER, false), '_>=_, getDiophIneq(NTL1), getDiophIneq(NTL2), 'true.Boolean, getVars(getDiophIneq(NTL1)) ;; getVars(getDiophIneq(NTL2))) 
+                and-then (list2mset(NTL1) >>{M} list2mset(NTL2)) --- { s_1...s_n } >> { t_1...t_m }
+            )
+        ) [ owise ] .
+
+    op checkExt : Module Qid Term Term Term TermSet -> Bool .
+    eq checkExt(M, Q, T1, T2, T3, mt) = not(metaCheck(M, '_and_[T3,'not_[Q[T1,T2]]])) .
+    eq checkExt(M, Q, T1, T2, T3, (V ;; TS)) = checkExt(M, Q, T1, T2, '_and_['_>_[V,'0.Integer],T3], TS) .
+
+    op getLex : AttrSet -> NatList .
+   ceq getLex(ATS metadata(STR)) = NENL
+        if (QL1 'lex '`( QL '`) QL2) := tokenize(STR)
+        /\ NENL := lexPositions(QL) .
+    eq getLex(ATS) = nil [ owise ] .
+
+    op getLex : Module Qid TypeList Type -> NatList .
+    eq getLex(M, F, TYL, TY) = getLex(M, F, TYL, TY, getOps(M)) .
+
+    op getLex : Module Qid TypeList Type OpDeclSet -> NatList .
+   ceq getLex(M, F, TYL, TY, (op F : TYL1 -> TY1 [ ATS ] .) OPDS) = getLex(ATS)
+        if getLex(ATS) =/= nil
+        /\ sameKindList(M, TYL, TYL1)
+        /\ sameKind(M, TY, TY1) .
+    eq getLex(M, F, TYL, TY, OPDS) = nil [ owise ] .
+
+    op lexPositions : QidList -> [NatList] .
+    eq lexPositions(nil) = nil .
+    eq lexPositions(Q QL) = rat(string(Q), 10) lexPositions(QL) .
+
+    op getRPO : Module Term -> RPOTuple .
+    eq getRPO(M, V) = { V, 'variable, 0, nil, getType(V), none } .
+    eq getRPO(M, '_=_[LHS,RHS]) = { '_=_[LHS,RHS], 'special, 9997, nil, getType(metaNormalize(M, '_=_[LHS,RHS])), (op '_=_ : getType(metaNormalize(M, LHS)) getType(metaNormalize(M, RHS)) -> getType(metaNormalize(M, '_=_[LHS,RHS])) [ comm ] .) } .
+    eq getRPO(M, '_=>_[LHS,RHS]) = { '_=>_[LHS,RHS], 'special, 9998, nil, getType(metaNormalize(M, '_=>_[LHS,RHS])), (op '_=>_ : getType(metaNormalize(M, LHS)) getType(metaNormalize(M, RHS)) -> getType(metaNormalize(M, '_=>_[LHS,RHS])) [ none ] .) } .
+    eq getRPO(M, '_->_[LHS,RHS]) = { '_->_[LHS,RHS], 'special, 9999, nil, getType(metaNormalize(M, '_->_[LHS,RHS])), (op '_->_ : getType(metaNormalize(M, LHS)) getType(metaNormalize(M, RHS)) -> getType(metaNormalize(M, '_->_[LHS,RHS])) [ none ] .) } .
+    eq getRPO(M, '_<->_[LHS,RHS]) = { '_<->_[LHS,RHS], 'special, 10000, nil, getType(metaNormalize(M, '_<->_[LHS,RHS])), (op '_<->_ : getType(metaNormalize(M, LHS)) getType(metaNormalize(M, RHS)) -> getType(metaNormalize(M, '_<->_[LHS,RHS])) [ none ] .) } .
+    eq getRPO(M, T) = getRPO(M, T, getOp(M, T)) [ owise ] .
+
+    op getRPO : Module Term OpDecl -> RPOTuple .
+   ceq getRPO(M, T, (op F : TYL -> TY [ ATS rpo(N) ] .)) = { T, 'unity, N, getLex(M, F, TYL, TY), getType(metaNormalize(M, T)), (op F : TYL -> TY [ ATS rpo(N) ] .) }
+        if isUnity?(M, getOps(M), T) .
+   ceq getRPO(M, T, (op F : TYL -> TY [ ATS rpo(N) ctor ] .)) = { T, 'ctor, N, getLex(M, F, TYL, TY), getType(metaNormalize(M, T)), (op F : TYL -> TY [ ATS rpo(N) ctor ] .) }
+        if not(isUnity?(M, getOps(M), T)) .
+    eq getRPO(M, T, (op F : nil -> TY [ ATS metadata("skolem") ] .)) = { T, 'skolem, rat(substr(string(F), 1, length(string(F))),10), nil, getType(metaNormalize(M, T)), (op F : nil -> TY [ ATS metadata("skolem") ] .) } .
+    eq getRPO(M, T, (op F : TYL -> TY [ ATS rpo(N) ] .)) = { T, 'defined, N, getLex(M, F, TYL, TY), getType(metaNormalize(M, T)), (op F : TYL -> TY [ ATS rpo(N) ] .) } [ owise ] .
+
+    op isUnity? : Module OpDeclSet Term -> Bool .
+    eq isUnity?(M, OPDS (op F : TYL -> TY [ id(T) ATS ] .), T) = true .
+    eq isUnity?(M, OPDS (op F : TYL -> TY [ left-id(T) ATS ] .), T) = true .
+    eq isUnity?(M, OPDS (op F : TYL -> TY [ right-id(T) ATS ] .), T) = true .
+   ceq isUnity?(M, OPDS, T) = true 
+        if (op F : TYL -> TY [ ATS metadata("unity") ] .) := getOp(M, T) .
+    eq isUnity?(M, OPDS, T) = false [ owise ] .
+
+    op unities : Module OpDeclSet -> TermSet .
+    eq unities(M, (op F : TYL -> TY [ id(T) ATS ] .) OPDS) = T ;; unities(M, OPDS) .
+    eq unities(M, (op F : TYL -> TY [ left-id(T) ATS ] .) OPDS) = T ;; unities(M, OPDS) .
+    eq unities(M, (op F : TYL -> TY [ right-id(T) ATS ] .) OPDS) = T ;; unities(M, OPDS) .
+    eq unities(M, (op F : nil -> TY [ ATS metadata("unity") ] .) OPDS) = qid(string(F) + "." + string(TY)) ;; unities(M, OPDS) .
+    eq unities(M, OPDS) = mt [ owise ] .
+
+    op unitiesAbove? : Module Term Type TermSet -> Bool .
+   ceq unitiesAbove?(M, T2, TY1, T3 ;; TS) = false
+        if T3 =/= T2
+        /\ sortLeq(M, getType(metaNormalize(M, T3)), TY1)
+        /\ not(checkRPO(M, T3, T2)) .
+    eq unitiesAbove?(M, T2, TY1, TS) = true [ owise ] .
+
+    op embSmall : Module Term -> TermSet .
+    eq embSmall(M, F[NTL]) = embSmall(M, getRPO(M, F[NTL]), F, empty, NTL, mt) .
+
+    op embSmall : Module RPOTuple Qid TermList TermList TermSet -> TermSet .
+    eq embSmall(M, RPOT, F, TL1, empty, TS) = TS .
+    eq embSmall(M, RPOT, F, TL1, (C,TL2), TS) = embSmall(M, RPOT, F, (TL1, C), TL2, TS) .
+    eq embSmall(M, RPOT, F, TL1, (V,TL2), TS) = embSmall(M, RPOT, F, (TL1, V), TL2, TS) .
+    eq embSmall(M, RPOT, F1, TL1, (F2[NTL],TL2), TS) = 
+        if (RPOT >f getRPO(M, F2[NTL]))
+        then embSmall(M, RPOT, F1, (TL1,F2[NTL]), TL2, TS ;; embSmall'(M, getType(RPOT), F1, TL1, TL2, NTL))
+        else embSmall(M, RPOT, F1, (TL1,F2[NTL]), TL2, TS)
+        fi .
+
+    op embSmall' : Module Type Qid TermList TermList NeTermList -> TermSet .
+    eq embSmall'(M, TY, F, TL1, TL2, T) = if sameKind(M, leastSort(M, T), TY) then getTerm(metaNormalize(M, F[TL1,T,TL2])) else mt fi .
+    eq embSmall'(M, TY, F, TL1, TL2, (T,NTL)) = (if sameKind(M, leastSort(M, T), TY) then getTerm(metaNormalize(M, F[TL1,T,TL2])) else mt fi) ;; embSmall'(M, TY, F, TL1, TL2, NTL) .
+
+    op noSmallHead : Module Term -> TermMSet .
+    eq noSmallHead(M, F[NTL]) = noSmallHead(M, getRPO(M, F[NTL]), NTL, mt) .
+
+    op noSmallHead : Module RPOTuple NeTermList TermMSet -> TermMSet .
+    eq noSmallHead(M, RPOT, V, TMS) = TMS ;;; V .
+    eq noSmallHead(M, RPOT, (V,NTL), TMS) = noSmallHead(M, RPOT, NTL, TMS ;;; V) .
+    eq noSmallHead(M, RPOT, T, TMS) = if (not(RPOT >f getRPO(M, T))) then (TMS ;;; T) else TMS fi [ owise ] .
+    eq noSmallHead(M, RPOT, (T,NTL), TMS) = noSmallHead(M, RPOT, NTL, (if (not(RPOT >f getRPO(M, T))) then (TMS ;;; T) else TMS fi)) [ owise ] .
+
+    op bigHead : Module Term -> TermMSet .
+    eq bigHead(M, F[NTL]) = bigHead(M, getRPO(M, F[NTL]), NTL, mt) .
+
+    op bigHead : Module RPOTuple NeTermList TermMSet -> TermMSet .
+    eq bigHead(M, RPOT, T, TMS) = if (getRPO(M, T) >f RPOT) then (TMS ;;; T) else TMS fi .
+    eq bigHead(M, RPOT, (T,NTL), TMS) = bigHead(M, RPOT, NTL, (if (getRPO(M, T) >f RPOT) then (TMS ;;; T) else TMS fi)) .
+
+    op getDiophIneq : Term -> Term .
+    eq getDiophIneq(V) = qid(string(getName(V)) + ":Integer") .
+    eq getDiophIneq(C) = '1.Integer .
+    eq getDiophIneq(F[NTL]) = '1.Integer .
+    eq getDiophIneq((T,NTL)) = '_+_[getDiophIneq(T),getDiophIneq(NTL)] .
+
+    op _>RPO{_}_ : Term Module Term -> [Bool] .
+    eq LHS >RPO{ M } RHS = checkRPO(M, LHS, RHS) .
+
+    op checkLexSignature : OpDeclSet -> OpDeclSet .
+    eq checkLexSignature(none) = none .
+   ceq checkLexSignature((op F : TYL -> TY [ ATS ] .) OPDS) = checkLexSignature(OPDS)
+        if not(hasLex?(ATS)) .
+   ceq checkLexSignature((op F : TYL -> TY [ ATS ] .) OPDS) = checkLexSignature(OPDS)
+        if NENL := getLex(ATS) /\ checkLex(size(TYL), NENL) .
+    eq checkLexSignature((op F : TYL -> TY [ ATS ] .) OPDS) = (op F : TYL -> TY [ ATS ] .) checkLexSignature(OPDS) [ owise ] .
+
+    op hasLex? : AttrSet -> Bool .
+   ceq hasLex?(ATS metadata(STR)) = true if (QL1 'lex '`( QL '`) QL2) := tokenize(STR) .
+    eq hasLex?(ATS) = false [ owise ] .
+endfm
+
+fmod RPN-MODULE is
+    pr RPN-RPO .
+
+    var M : Module .
+    vars F F' : Qid .
+    vars OPDS : OpDeclSet .
+    vars EQS EQS1 EQS2 : EquationSet .
+    vars TY TY' TY1 TY2 : Type .
+    vars TYL TYL' TYL1 TYL2 : TypeList .
+    vars NTYL : NeTypeList .
+    vars N : Nat .
+    vars ATS ATS' ATS1 ATS2 : AttrSet .
+    vars T T' T1 T2 LHS RHS : Term .
+    var NTL : NeTermList .
+    vars TL : TermList .
+    vars COND COND' : Condition .
+    var S : Sort .
+    vars TS TS' : TermSet .
+    vars OPD OPD' : OpDecl .
+    var HKS : HookList .
+    var K : Kind .
+    var KS : KindSet .
+    var NENL : NeNatList .
+
+    --- NuITP-UTILS
+
+    sort EquationSetPair .
+    op {_,_} : EquationSet EquationSet -> EquationSetPair [ ctor ] .
+
+    op omegaPlus? : Module EquationSet -> Bool .
+   ceq omegaPlus?(M, (eq LHS = RHS [ ATS ] .) EQS) = true
+        if (op F : TYL -> TY [ ctor ATS1 ] .) := layerOf(M, LHS) .
+   ceq omegaPlus?(M, (ceq LHS = RHS if COND [ ATS ] .) EQS) = true
+        if (op F : TYL -> TY [ ctor ATS1 ] .) := layerOf(M, LHS) .
+    eq omegaPlus?(M, EQS) = false [ owise ] .
+
+    op variantOverNonVariant? : Module TermSet TermSet -> Bool .
+   ceq variantOverNonVariant?(M, T ;; TS, TS') = true
+        if layerBelow?(M, layerOf(M, T), TS') .
+    eq variantOverNonVariant?(M, TS, TS') = false [ owise ] .
+
+    op expandPoly : Module -> Module .
+    eq expandPoly(M) = setOps(M, expandPoly(getOps(M), getKinds(M))) .
+
+    op expandPoly : OpDeclSet KindSet -> OpDeclSet .
+    eq expandPoly((none).OpDeclSet, KS) = none .
+    eq expandPoly((op F : TYL -> TY [ ATS poly(NENL) ] .) OPDS, KS) = expandPoly(F, TYL, TY, ATS, KS) expandPoly(OPDS, KS) .
+    eq expandPoly(OPD OPDS, KS) = OPD expandPoly(OPDS, KS) [ owise ] .
+
+    op expandPoly : Qid TypeList Type AttrSet KindSet -> OpDeclSet .
+    eq expandPoly(F, TYL, TY, ATS, (none).KindSet) = none .
+    eq expandPoly(F, TYL, TY, ATS, K ; KS) = (op F : expandPoly(TYL, K) -> expandPoly(TY, K) [ ATS metadata("poly") ] .) expandPoly(F, TYL, TY, ATS, KS) .
+
+    op expandPoly : TypeList Kind -> TypeList .
+    eq expandPoly(nil, K) = nil .
+    eq expandPoly('Universal TYL, K) = K expandPoly(TYL, K) .
+    eq expandPoly(TY TYL, K) = TY expandPoly(TYL, K) [ owise ] .
+
+    op getVariantEqs : Module -> EquationSet .
+    eq getVariantEqs(M) = getVariantEqs(splitVariantEqs(M)) .
+
+    op getVariantEqs : EquationSetPair -> EquationSet .
+    eq getVariantEqs({ EQS1, EQS2 }) = EQS1 .
+
+    op getNonVariantEqs : Module -> EquationSet .
+    eq getNonVariantEqs(M) = getNonVariantEqs(splitVariantEqs(M)) .
+
+    op getNonVariantEqs : EquationSetPair -> EquationSet .
+    eq getNonVariantEqs({ EQS1, EQS2 }) = EQS2 .
+
+    op splitVariantEqs : Module -> EquationSetPair .
+    eq splitVariantEqs(M) = splitVariantEqs(getEqs(M), none, none) .
+
+    op splitVariantEqs : EquationSet EquationSet EquationSet -> EquationSetPair .
+    eq splitVariantEqs(none, EQS1, EQS2) = { EQS1, EQS2 } .
+    eq splitVariantEqs((eq LHS = RHS [ ATS metadata("internal") ] .) EQS, EQS1, EQS2) = splitVariantEqs(EQS, EQS1, EQS2) .
+    eq splitVariantEqs((eq LHS = RHS [ ATS nonexec ] .) EQS, EQS1, EQS2) = splitVariantEqs(EQS, EQS1, EQS2) .
+    eq splitVariantEqs((eq LHS = RHS [ ATS ] .) EQS, EQS1, EQS2) = 
+        if (variant in ATS)
+        then splitVariantEqs(EQS, EQS1 (eq LHS = RHS [ ATS ] .), EQS2)
+        else splitVariantEqs(EQS, EQS1, EQS2 (eq LHS = RHS [ ATS ] .))
+        fi [ owise ] .
+
+    op layerBelow? : Module OpDecl TermSet -> Bool .
+    eq layerBelow?(M, OPD, mt) = false .
+    eq layerBelow?(M, OPD, T ;; TS) = contained?(M, layerOf(M, T), OPD) or-else layerBelow?(M, OPD, TS) .
+
+    op layerOf : Module Term -> OpDecl .
+    eq layerOf(M, T) = layerOf(M, T, getOp(M, T)) .
+
+    op layerOf : Module Term OpDecl -> OpDecl .
+    eq layerOf(M, F[NTL], (op F : NTYL -> TY [ ATS metadata("poly") ] .)) = (op F : polySorts(M, NTL, NTYL, ATS) -> TY [ ATS metadata("poly") ] .) .
+    eq layerOf(M, T, OPD) = OPD [ owise ] .
+
+    op polySorts : Module NeTermList NeTypeList AttrSet -> TypeList .
+    eq polySorts(M, (T,T'), TY1 TY2, comm ATS) = symmetric(M, argSort(M, T, TY1), argSort(M, T', TY2)) .
+    eq polySorts(M, NTL, NTYL, ATS) = argSorts(M, NTL, NTYL) [ owise ] .
+
+    op argSorts : Module TermList TypeList -> TypeList .
+    eq argSorts(M, empty, nil) = nil .
+    eq argSorts(M, (T,TL), TY TYL) = argSort(M, T, TY) argSorts(M, TL, TYL) .
+
+    op argSort : Module Term Type -> Type .
+    eq argSort(M, T, TY) = if TY :: Kind then getType(metaNormalize(M, T)) else TY fi .
+
+    op symmetric : Module Type Type -> TypeList .
+    eq symmetric(M, TY1, TY2) =
+        if TY1 :: Kind or-else TY2 :: Kind
+        then getKind(M, TY1) getKind(M, TY1)
+        else
+            if sortLeq(M, TY1, TY2)
+            then TY2 TY2
+            else
+                if sortLeq(M, TY2, TY1)
+                then TY1 TY1
+                else getKind(M, TY1) getKind(M, TY1)
+                fi
+            fi
+        fi .
+
+    op contained? : Module OpDecl OpDecl -> Bool .
+    eq contained?(M, (op F : TYL1 -> TY1 [ ATS1 ] .), (op F : TYL2 -> TY2 [ ATS2 ] .)) = sameKind(M, TY1, TY2) and-then sortsLeq?(M, TYL1, TYL2) .
+    eq contained?(M, OPD, OPDS) = false [ owise ] .
+
+    op sortsLeq? : Module TypeList TypeList -> Bool .
+    eq sortsLeq?(M, nil, nil) = true .
+    eq sortsLeq?(M, TY1 TYL1, TY2 TYL2) = (if TY1 :: Kind or-else TY2 :: Kind then sameKind(M, TY1, TY2) else sortLeq(M, TY1, TY2) fi) and-then sortsLeq?(M, TYL1, TYL2) .
+    eq sortsLeq?(M, TYL1, TYL2) = false [ owise ] .
+
+    op removeNonExec : EquationSet -> EquationSet .
+    eq removeNonExec(EQS (eq LHS = RHS [ ATS nonexec ] .)) = removeNonExec(EQS) .
+    eq removeNonExec(EQS (ceq LHS = RHS if COND [ ATS nonexec ] .)) = removeNonExec(EQS) .
+    eq removeNonExec(EQS) = EQS [ owise ] .
+
+    --- NuITP-HSIMP
+
+    op checkRPOSignature : OpDeclSet -> OpDeclSet .
+    eq checkRPOSignature((op F : TYL -> TY [ ATS rpo(N) ] .) OPDS) = checkRPOSignature(OPDS) .
+    eq checkRPOSignature(OPDS) = OPDS [ owise ] .
+
+    --- NuITP-CHECK-MODULE
+
+    --- no memberships
+    op checkMbs : Module -> Bool .
+    eq checkMbs(M) = getMbs(M) == none .
+
+    --- no special, idem or iter and rpo on every op
+    op checkOps : Module -> Bool .
+    eq checkOps(M) = checkOps(getOps(M)) .
+
+    op checkOps : OpDeclSet -> Bool .
+    eq checkOps((op F : TYL -> TY [ special(HKS) ATS ] .) OPDS) = false .
+    eq checkOps((op F : TYL -> TY [ idem ATS ] .) OPDS) = false .
+    eq checkOps((op F : TYL -> TY [ iter ATS ] .) OPDS) = false .
+   ceq checkOps((op F : TYL -> TY [ ATS ] .) OPDS) = false
+        if not(hasRPO?(ATS)) .
+    eq checkOps(OPDS) = true [ owise ] .
+
+    op hasRPO? : AttrSet -> Bool .
+    eq hasRPO?(rpo(N) ATS) = true .
+    eq hasRPO?(ATS) = false [ owise ] .
+
+    --- no owise and only equality conditions
+    op checkEqs : Module -> Bool .
+    eq checkEqs(M) = checkEqs(getEqs(M)) .
+
+    op checkEqs : EquationSet -> Bool .
+    eq checkEqs((eq T = T' [ owise ATS ] .) EQS) = false .
+    eq checkEqs((ceq T = T' if COND [ owise ATS ] .) EQS) = false .
+    eq checkEqs((ceq T = T' if COND /\ T1 : S /\ COND' [ ATS ] .) EQS) = false .
+    eq checkEqs((ceq T = T' if COND /\ T1 := T2 /\ COND' [ ATS ] .) EQS) = false .
+    eq checkEqs(EQS) = true [ owise ] .
+
+    --- distinct rpo per symbol with identities lowest
+    op checkPrecedence : Module -> Bool .
+    eq checkPrecedence(M) = distinctRPO?(M, getOps(M)) .
+
+    op distinctRPO? : Module OpDeclSet -> Bool .
+   ceq distinctRPO?(M, (op F : TYL -> TY [ rpo(N) ATS ] .) (op F' : TYL' -> TY' [ rpo(N) ATS' ] .) OPDS) = false
+        if (F =/= F' or-else not(sameKind(M, TY, TY')) or-else not(sameKindList(M, TYL, TYL')))
+        /\ not(unityOf?(M, (op F : TYL -> TY [ rpo(N) ATS ] .), (op F' : TYL' -> TY' [ rpo(N) ATS' ] .)))
+        /\ not(unityOf?(M, (op F' : TYL' -> TY' [ rpo(N) ATS' ] .), (op F : TYL -> TY [ rpo(N) ATS ] .))) .
+    eq distinctRPO?(M, OPDS) = true [ owise ] .
+
+    op unityOf? : Module OpDecl OpDecl -> Bool .
+    eq unityOf?(M, (op F : TYL -> TY [ id(T) ATS ] .), OPD) = getOp(M, T) == OPD .
+    eq unityOf?(M, (op F : TYL -> TY [ left-id(T) ATS ] .), OPD) = getOp(M, T) == OPD .
+    eq unityOf?(M, (op F : TYL -> TY [ right-id(T) ATS ] .), OPD) = getOp(M, T) == OPD .
+    eq unityOf?(M, OPD, OPD') = false [ owise ] .
+
+    --- split into Omega, Sigma1 and E (NuITP: splitTheory(expandPoly(M)) is
+    --- defined; these are the conditions of splitTheory)
+    op checkSplit : Module -> Bool .
+    eq checkSplit(M) = checkSplit'(setEqs(expandPoly(M), removeNonExec(getEqs(M)))) .
+
+    op checkSplit' : Module -> Bool .
+    eq checkSplit'(M)
+      = not(omegaPlus?(M, getNonVariantEqs(M)))
+        and-then not(variantOverNonVariant?(M, getAllLHS(getVariantEqs(M)), getAllLHS(getNonVariantEqs(M)))) .
+endfm
+
+fmod RPO-CHECK is
+  pr RPN-MODULE .
+
+  vars M INT : Module .
+  vars L R : Term .
+  var  Cd : Condition .
+  var  EqS : EquationSet .
+
+  ---- The module on which NuITP checks: M with its polymorphic operators
+  ---- expanded to every kind (initInternal).
+  op rpoInternal : Module -> Module .
+  eq rpoInternal(M) = expandPoly(M) .
+
+  ---- Equations of M that its rpo attributes do not orient; none if all pass.
+  ---- M is a flat module, as NuITP builds it in `set module`.
+  op rpoFailures : Module -> [EquationSet] .
+  eq rpoFailures(M) = rpoFailures(rpoInternal(M), removeNonExec(getEqs(M))) .
+
+  op rpoFailures : Module EquationSet -> [EquationSet] .
+  eq rpoFailures(_, none) = none .
+  eq rpoFailures(INT, (eq L = R [AtS:AttrSet] .) EqS)
+    = (if rpoOriented(INT, rpoNf(INT, L), rpoNf(INT, R), empty) then none
+       else (eq L = R [AtS] .) fi) rpoFailures(INT, EqS) .
+  eq rpoFailures(INT, (ceq L = R if Cd [AtS:AttrSet] .) EqS)
+    = (if rpoOriented(INT, rpoNf(INT, L), rpoNf(INT, R), rpoEqConds(INT, Cd)) then none
+       else (ceq L = R if Cd [AtS] .) fi) rpoFailures(INT, EqS) .
+
+  op rpoNf : Module Term ~> Term .
+  eq rpoNf(INT, L) = getTerm(metaNormalize(INT, L)) .
+
+  ---- The sides of the equality conditions: NuITP keeps only those
+  ---- (toClauses), normalized.
+  op rpoEqConds : Module Condition ~> TermList .
+  eq rpoEqConds(_, nil) = empty .
+  eq rpoEqConds(INT, L = R /\ Cd) = rpoNf(INT, L), rpoNf(INT, R), rpoEqConds(INT, Cd) .
+  eq rpoEqConds(INT, _ /\ Cd) = rpoEqConds(INT, Cd) [owise] .
+
+  ---- What NuITP's check asks of an equation L = R if C (orient, hClassify):
+  ---- L > R, L not a variable, the variables of R and of the equality
+  ---- conditions in L, and L greater than every side of those conditions.
+  op rpoOriented : Module Term Term TermList -> Bool .
+  eq rpoOriented(INT, L, R, TL:TermList)
+    = checkRPO(INT, L, R) == true
+      and-then not L :: Variable
+      and-then getVars(R) in getVars(L)
+      and-then getVars(TL) in getVars(L)
+      and-then rpoAbove(INT, L, TL) .
+
+  op rpoAbove : Module Term TermList -> Bool .
+  eq rpoAbove(_, _, empty) = true .
+  eq rpoAbove(INT, L, (R, TL:TermList)) = checkRPO(INT, L, R) == true and-then rpoAbove(INT, L, TL) .
+
+  ---- The verdict of `check rpo`: every operator has an rpo number, every lex
+  ---- list is a permutation of the argument positions, and every equation is
+  ---- oriented.
+  op checkRpo : Module -> Bool .
+  ceq checkRpo(M)
+    = checkRPOSignature(getOps(INT)) == none
+      and-then checkLexSignature(getOps(INT)) == none
+      and-then rpoFailures(M) == none
+    if INT := rpoInternal(M) .
+endfm
+
+
+fmod RPO-NUITP is
+  inc RPO-CORE .
+  pr RPO-CHECK .
+
+  vars M M' INT : Module .
+  var  O : OpDecl .
+  var  OS : OpDeclSet .
+  vars L R T : Term .
+  vars TL TL' : TermList .
+  var  Cd : Condition .
+  var  AtS : AttrSet .
+  var  EqS : EquationSet .
+  vars N N' N'' N''' : Nat .
+  var  O' : OpDecl .
+
+  ------------------------------------------------------------------------------
+  ---- Transformer entry: only the top call (imports go to RPO)
+  ------------------------------------------------------------------------------
+
+  op rpo-nuitp : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
+    -> ModuleResult .
+  ceq rpo-nuitp(M, nil, _, _, _, FM:Module)
+    = {rpoStructured(M, FM, getOps(M')), rpoMsgs(M') rpnMsgs(M') rpnSetModuleMsg(M')}
+    if M' := rpoSetOps(FM, rpoOrder(FM)) .
+  eq rpo-nuitp(_, _, _, _, _, _) = {nil, warning("RPO-NUITP expects one module and no options.")} [owise] .
+
+  ------------------------------------------------------------------------------
+  ---- NuITP's check
+  ------------------------------------------------------------------------------
+
+  ---- The internal module NuITP builds for a flat module, on which it checks.
+  op rpnInt : Module -> Module .
+  eq rpnInt(M) = rpoInternal(M) .
+
+  ---- The operators at the top of the left sides of equations of INT.
+  op rpnRoots : Module EquationSet -> OpDeclSet .
+  eq rpnRoots(_, none) = none .
+  eq rpnRoots(INT, (eq L = _ [_] .) EqS) = rpoKeyT(INT, L) rpnRoots(INT, EqS) .
+  eq rpnRoots(INT, (ceq L = _ if _ [_] .) EqS) = rpoKeyT(INT, L) rpnRoots(INT, EqS) .
+
+  op rpnCount : EquationSet -> Nat .
+  eq rpnCount(none) = 0 .
+  eq rpnCount((eq _ = _ [_] .) EqS) = 1 + rpnCount(EqS) .
+  eq rpnCount((ceq _ = _ if _ [_] .) EqS) = 1 + rpnCount(EqS) .
+
+  ---- Whether NuITP's check rejects fewer than N equations of M (false if it
+  ---- cannot check M: rpoFailures is then an error term).
+  op rpnFewer : Module Nat -> Bool .
+  ceq rpnFewer(M, N) = rpnCount(EqS) < N if EqS := rpoFailures(M) .
+  eq rpnFewer(_, _) = false [owise] .
+
+  ---- The equations NuITP rejects that its ordering orients the other way.
+  op rpnReversed : Module -> EquationSet .
+  ceq rpnReversed(M) = rpnRev(rpnInt(M), EqS) if EqS := rpoFailures(M) .
+  eq rpnReversed(_) = none [owise] .
+
+  op rpnRev : Module EquationSet -> EquationSet .
+  eq rpnRev(_, none) = none .
+  eq rpnRev(INT, (eq L = R [AtS] .) EqS)
+    = (if checkRPO(INT, rpoNorm(INT, R), rpoNorm(INT, L)) == true then (eq L = R [AtS] .) else none fi)
+      rpnRev(INT, EqS) .
+  eq rpnRev(INT, (ceq L = R if Cd [AtS] .) EqS)
+    = (if checkRPO(INT, rpoNorm(INT, R), rpoNorm(INT, L)) == true then (ceq L = R if Cd [AtS] .) else none fi)
+      rpnRev(INT, EqS) .
+
+  ------------------------------------------------------------------------------
+  ---- Messages
+  ------------------------------------------------------------------------------
+
+  ---- NuITP's verdict on the flat module M with the attributes found.
+  op rpnMsgs : Module -> SystemMsgList .
+  ceq rpnMsgs(M)
+    = if checkRPOSignature(getOps(INT)) =/= none
+      then advisory("RPO-NUITP: NuITP's check rpo finds operators without rpo:"
+                    + rpoNames(checkRPOSignature(getOps(INT))) + ".")
+      else if checkLexSignature(getOps(INT)) =/= none
+      then advisory("RPO-NUITP: NuITP's check rpo finds lex lists that are not permutations, on"
+                    + rpoNames(checkLexSignature(getOps(INT))) + ".")
+      else if not rpoFailures(M) :: EquationSet
+      then advisory("RPO-NUITP: NuITP's check rpo cannot check the result (usually a sort mismatch between the signature and the equations).")
+      else if rpoFailures(M) == none
+      then advisory("RPO-NUITP: NuITP's check rpo accepts the result.")
+      else advisory("RPO-NUITP: NuITP's check rpo rejects equations of"
+                    + rpoNames(rpnRoots(INT, rpoFailures(M))) + "; the order orients "
+                    + (if rpnReversed(M) == none then "none of them the other way."
+                       else "those of" + rpoNames(rpnRoots(INT, rpnReversed(M))) + " the other way." fi))
+      fi fi fi fi
+    if INT := rpnInt(M) .
+
+  ---- The conditions of NuITP's `set module` that M does not meet.
+  op rpnSetModuleMsg : Module -> SystemMsgList .
+  ceq rpnSetModuleMsg(M)
+    = if Str:String == "" then nil else advisory("RPO-NUITP: NuITP's set module would reject the result:" + Str) fi
+    if Str
+      := (if checkMbs(M) then "" else " memberships are not supported;" fi)
+         + (if checkOps(M) then "" else " special, idem and iter attributes are not supported;" fi)
+         + (if checkEqs(M) then "" else " owise equations and conditions other than equalities are not supported;" fi)
+         + (if checkPrecedence(M) then "" else " two operators that are not overloads share an rpo;" fi)
+         + (if checkSplit(M) then "" else " it does not split into constructors, variants and equations (equations on constructors must be variant);" fi) .
+endfm

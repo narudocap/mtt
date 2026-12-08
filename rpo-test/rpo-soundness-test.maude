@@ -1,0 +1,50 @@
+---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-test/rpo-soundness-test.maude
+---- Modules that do not terminate, which the transformer's check (the copy
+---- of NuITP's check rpo) must not accept. KLOOP and ALOOP are accepted by
+---- NuITP's own ordering (bug-reports/nuitp-rpo-cycles): KLOOP by its
+---- check rpo, ALOOP by its comparison, which holds both ways. Every result
+---- true.
+---- Policy: ../tests/TESTING.md
+
+load ../rpo.maude
+load rpo-test-lib.maude
+set include BOOL off .
+
+---- EmbSmall without the ill-kinded embedding of k(c): f(a, a, a) is above
+---- f(a, h(k(c))) by case 6, and h(k(c)) above f(a, a, a); f(a, a, a)
+---- rewrites forever. Case 6 now fails when the right term has such an
+---- embedding.
+fmod KLOOP is
+  sorts S T .
+  op a : -> S [ctor rpo 1] .
+  op c : -> T [ctor rpo 2] .
+  op h : T -> S [rpo 3] .
+  op f : S S -> S [assoc comm rpo 4] .
+  op k : T -> T [rpo 5] .
+  eq f(a, a, a) = f(a, h(k(c))) .
+  eq h(k(c)) = f(a, a, a) .
+endfm
+red in RPO-TEST : rpoFailures(upModule('KLOOP, true)) =/= none .
+red in RPO-TEST : checkRPO(upModule('KLOOP, true), 'f['a.S, 'a.S, 'a.S], 'f['a.S, 'h['k['c.T]]]) == false .
+
+---- NuITP's tie-break for associative operators (equal argument multisets,
+---- then lexicographic) is not a strict order: both equations decrease in it.
+fmod ALOOP is
+  sort S .
+  op a : -> S [ctor rpo 2] .
+  op b : -> S [ctor rpo 1] .
+  op h : S -> S [ctor rpo 3] .
+  op _._ : S S -> S [assoc rpo 5] .
+  eq a . h(a . b) = h(b . a) . a .
+  eq h(b . a) . a = a . h(a . b) .
+endfm
+red in RPO-TEST : rpoFailures(upModule('ALOOP, true)) =/= none .
+red in RPO-TEST : not(checkRPO(upModule('ALOOP, true), '_._['a.S, 'h['_._['a.S, 'b.S]]], '_._['h['_._['b.S, 'a.S]], 'a.S])
+                      and checkRPO(upModule('ALOOP, true), '_._['h['_._['b.S, 'a.S]], 'a.S], '_._['a.S, 'h['_._['a.S, 'b.S]]])) .
+---- The transformer gives no order proving both: ALOOP gets an order that
+---- leaves an equation unproved (an advisory), KLOOP none (the order
+---- contradicts an equation).
+make ALOOP-RPO is RPO[ALOOP] endm
+make KLOOP-RPO is RPO[KLOOP] endm
+red in RPO-TEST : checkRpo(upModule('ALOOP-RPO, true)) == false .
+red in RPO-TEST : upModule('KLOOP-RPO, true) :: Module == false .
