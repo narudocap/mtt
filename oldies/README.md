@@ -1,6 +1,16 @@
-# Old RPO files
+# Old versions
 
-Kept for reference; nothing loads them. (Moved from the transformers project on 2026-12-08; the rows for `eq2rl-predefined-imports.maude`, `rl2eq-six-args.maude` and `id-remove-top-variants.maude` refer to files that stayed there. Paths inside some files still point to the old location, `module-transformations/`.)
+Kept for reference; nothing loads them.
+
+- `mtt-1.5/`: MTT 1.5 (Full Maude, part of MFE), the version MTT 2.0 rebuilds:
+  `mtt.maude` (the tool), `MTT-transformations.1.5h.maude` to `1.5l.maude`
+  (its transformations, by release), `termcheck.maude`, `mtt-dummy.maude`.
+- The other files: earlier versions of MTT 2.0's transformers, mostly `RPO`,
+  as below.
+
+## Earlier versions of the transformers
+
+Moved from the transformers project on 2026-12-08; the rows for `eq2rl-predefined-imports.maude`, `rl2eq-six-args.maude` and `id-remove-top-variants.maude` refer to files that stayed there. Paths inside some files still point to the old location, `module-transformations/`.
 
 | File | What it was |
 |------|-------------|

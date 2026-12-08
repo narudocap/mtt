@@ -7,7 +7,7 @@ Termination Tool*, IJCAR 2008), proved the termination of Maude modules by
 transforming them, with transformations that preserve termination downwards,
 into rewrite systems that AProVE or MU-TERM could read, and asking them. Its
 last version, 1.5, ran on Full Maude as part of MFE, the Maude Formal
-Environment; its sources are in {src}`legacy/`.
+Environment; its sources are in {src}`oldies/mtt-1.5/`.
 
 MTT 2.0 keeps that route, with the transformations rebuilt as Maude module
 transformers (`ID-REMOVE`, `MB2OS`, `OS2U`, `UNRAVEL`) that can be applied and
