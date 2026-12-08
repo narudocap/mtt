@@ -20,7 +20,7 @@ show all EVEN-ODD-POLY .
 ```
 
     cd examples/poly
-    env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-se-mcsat-macos-arm64/maude even-odd.maude
+    env -u MAUDE_LIB $MAUDE_SE even-odd.maude
 
 ## What it gives
 

@@ -10,6 +10,7 @@ termination tools".
 |---|---|
 | `termination.py` | The driver: `python3 termination.py FILE MODULE [--tools aprove,muterm,muterm-web] [--timeout S] [--keep DIR] [--innermost] [--json]` (run with `../poly/.venv/bin/python`; the tools run in parallel and the first YES or NO wins). Pipeline: `ID-REMOVE` (identities), `MB2OS` (memberships), `OS2U` (sorts), `UNRAVEL(all)` (conditions, only together with assoc or comm axioms), each only if needed; then the TPDB problem, with `(THEORY (AC f) (C g) (A h))` or conditions, and the tools. `--innermost`: see below. |
 | `tpdb.maude` | What `termination.py` reads from the transformed module: its equations with the structure of their conditions (`tpdbEqs`), whether it has axioms (`tpdbAxioms`), the operators with `strat` (`tpdbStratOps`). |
+| `yices1-shim/yices` | Yices 1's command line for AProVE, run by Yices 2 (`YICES2`): see below. |
 | `muterm-local.sh`, `muterm-docker/` | MU-TERM in a Linux x86-64 container (Colima): `muterm-local.sh FILE [TIMEOUT]`; `MUTERM_IMAGE`, `MUTERM_BIN` choose another image or binary. `muterm-docker/build.sh` builds the image `muterm:local`. |
 
 `--innermost`: Maude evaluates equations innermost (arguments first) unless a
@@ -28,14 +29,13 @@ proves 22 (60 s, 4 jobs), instead of 7: 15 more, all unconditional
 what Maude's evaluation needs, not termination of the TPDB problem.
 
 Tools:
-- **AProVE** (`/Users/duran/software/aprove-2026-02-15/aprove.jar`, release
-  `master_2026_02_15`, local; the release of February 2024 is still in
-  `/Users/duran/software/aprove.jar`): reads the old TPDB format (and, this
+- **AProVE** (`APROVE_JAR`, run with `JAVA`; checked with release
+  `master_2026_02_15`, and before with that of February 2024): reads the old TPDB format (and, this
   release, ARI); accepts plain, AC/C/A, conditional (oriented),
   context-sensitive or innermost problems, but not two of these together;
   no sorts. It calls `yices -e FILE`, Yices 1's command line and language
   (SRI's Yices 1 download is refused). The driver puts
-  `/Users/duran/software/yices1-shim` first on AProVE's PATH: its `yices`
+  `yices1-shim/` first on AProVE's PATH: its `yices` (which runs `YICES2`)
   translates for Yices 2 (`nat` as `int` with `>= 0`, also at the applications
   of functions into `nat`; `(show-model)`; the model printed as Yices 1's
   `(= x v)` lines). `yices -d` (DIMACS) is not translated, and AProVE falls back
@@ -50,7 +50,7 @@ Tools:
   current release 6.0.4 (2019), but every binary prints "version 5.0": ours
   (April 2024), and the TermCOMP 2025/2026 one (June 2024; Docker Hub
   `raulgut/muterm-image:term-comp2025`, archived on Zenodo, record 22045719,
-  copy in `/Users/duran/software/muterm-termcomp2025/muterm.tar.gz`, an OCI
+  an OCI
   archive: `docker load -i` it, or `docker pull` the image; same answers as
   the older binary on the gap problems tried). The competition's `solver`
   script converts ARI to TPDB and calls the same `./muterm`; we give it TPDB

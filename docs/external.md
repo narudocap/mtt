@@ -9,6 +9,9 @@ module transformers.
 
 ## Running it
 
+`mtt.py` runs it as its last step (`external`), with the tools available;
+by itself:
+
     cd backends
     ../poly/.venv/bin/python termination.py FILE MODULE
         [--tools aprove,muterm,muterm-web] [--timeout S] [--keep DIR]

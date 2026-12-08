@@ -2,7 +2,11 @@
 
 ## The workflow
 
-For a functional module `M` whose equations should terminate:
+    python3 mtt.py FILE MODULE
+
+runs the whole workflow below, step after step, until one proves the module
+([Running MTT](mtt.md)). By hand, for a functional module `M` whose equations
+should terminate:
 
 1. **Out of scope.** `owise` equations and built-in operators with arguments
    (those of `BOOL`, unless `set include BOOL off`, and of `NAT`, `INT`,
@@ -26,6 +30,18 @@ equations not proved are named, and an RPO that contradicts none of them is
 given, so that they can be proved otherwise, or changed.
 
 ## A first example
+
+    python3 mtt.py examples/rpo/even-odd.maude EVEN-ODD --out results
+
+```
+MTT 2.0: EVEN-ODD in examples/rpo/even-odd.maude
+  scope     ok             4 equations, no memberships, no identities, no assoc/comm (0.2 s)
+  rpo       proved         every equation decreases in the RPO written into EVEN-ODD-RPO (0.1 s)
+      written: results/EVEN-ODD.rpo.maude
+answer: YES: the equations of EVEN-ODD terminate (proved by rpo)
+```
+
+The same, by hand:
 
 {src}`examples/rpo/even-odd.maude`:
 
@@ -52,7 +68,7 @@ show all EVEN-ODD-RPO .
 ```
 
     cd examples/rpo
-    env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude even-odd.maude
+    env -u MAUDE_LIB $MAUDE even-odd.maude
 
 gives
 

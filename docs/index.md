@@ -18,8 +18,10 @@ did not have: it *finds* orders itself and writes them into the module.
 | [`termination.py`](external.md) | AProVE's or MU-TERM's answer and proof | a `YES` proves termination |
 
 The answers are of decreasing use: an RPO that NuITP uses, an interpretation
-that MTA checks, a `YES` from an external tool. [Getting started](getting-started.md)
-says which to try first.
+that MTA checks, a `YES` from an external tool. [`mtt.py`](mtt.md) tries them
+in that order, and stops at the first proof:
+
+    python3 mtt.py FILE MODULE
 
 ```{toctree}
 :maxdepth: 2
@@ -27,6 +29,7 @@ says which to try first.
 
 installation
 getting-started
+mtt
 rpo
 poly
 external

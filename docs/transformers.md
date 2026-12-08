@@ -8,7 +8,7 @@ those of `M` do. All the examples below are in
 {src}`examples/transformers/transformers.maude`:
 
     cd examples/transformers
-    env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude transformers.maude
+    env -u MAUDE_LIB $MAUDE transformers.maude
 
 ## UNRAVEL: matching conditions
 

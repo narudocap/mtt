@@ -5,7 +5,7 @@
 
 {src}`run-tests.sh` runs every `*-test/*-test.maude` and
 `*-test/*/*-test.maude` with `MAUDE_LIB` unset; every reduction must give
-`true`. The Maudes are taken from `MAUDE` and `MAUDE_SE` (see the top of the
+`true`. The Maudes are the settings `MAUDE` and `MAUDE_SE` ([installation](installation.md); see the top of the
 script).
 
 | Suite | What it tests |

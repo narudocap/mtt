@@ -2,8 +2,8 @@
 
 MTT proves that the equations of a Maude functional module terminate. Version
 2.0 is a reimplementation of the ideas of [MTT 1.5](http://www.lcc.uma.es/~duran/MTT/)
-(Durán, Lucas, Meseguer, IJCAR 2008) as Maude **module transformers**, plus two
-Python drivers. Where MTT 1.5 only transformed the module and asked an external
+(Durán, Lucas, Meseguer, IJCAR 2008) as Maude **module transformers**, with
+Python drivers and one entry point, `mtt.py`. Where MTT 1.5 only transformed the module and asked an external
 tool, MTT 2.0 first tries to *find* an order itself, and writes it into the
 module:
 
@@ -22,44 +22,57 @@ with arguments.
 ## Quick start
 
 ```
-cd examples/rpo
-env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude even-odd.maude
+cp mtt.env.example mtt.env          # set MAUDE, and APROVE_JAR if you have AProVE
+python3 mtt.py --check              # what is installed
+python3 mtt.py examples/rpo/even-odd.maude EVEN-ODD
 ```
-gives `EVEN-ODD` with an `rpo` attribute on every operator: the proof.
+
+`mtt.py` is the entry point: it checks that the module is in scope, then
+tries `RPO`, `POLY`, `POLY+RPO` and the external tools, in that order, with
+the transformations each needs, and stops at the first proof:
 
 ```
-cd backends
-../poly/.venv/bin/python termination.py ../examples/external/swap-ren.maude SWAP-REN
+MTT 2.0: EVEN-ODD in examples/rpo/even-odd.maude
+  scope     ok             4 equations, no memberships, no identities, no assoc/comm (0.2 s)
+  rpo       proved         every equation decreases in the RPO written into EVEN-ODD-RPO (0.1 s)
+answer: YES: the equations of EVEN-ODD terminate (proved by rpo)
 ```
-asks AProVE about a module that no RPO and no polynomial proves (`answer: YES`).
 
-Always run Maude with `MAUDE_LIB` unset (`env -u MAUDE_LIB ...`): otherwise
-Maude may load another prelude and the transformers fail.
+Options: `--methods`, `--timeout`, `--tools`, `--all`, `--out DIR` (the
+proofs), `--json`, `-v`; see `docs/mtt.md`. Each tool can also be run by
+itself (see the documentation). When you run Maude yourself on MTT's files,
+run it with `MAUDE_LIB` unset (`env -u MAUDE_LIB maude ...`): otherwise Maude
+may load another prelude and the transformers fail.
 
 ## Requirements
 
 | For | Needs |
 |---|---|
-| `RPO`, `ID-REMOVE`, `MB2OS`, `OS2U`, `UNRAVEL` | Maude 2026-11-23 (module transformers; Yices2 through `metaCheck`) |
-| `SE-RPO` | that Maude with Maude-SE's extension (`metaSmtCheck`): build it from `se-rpo/maude-se/` |
-| `POLY` | the same, with Yices2 built with MCSAT (nonlinear arithmetic) |
-| `poly.py`, `se-rpo.py`, `termination.py` | Python 3 with `maude-se` (Z3; `poly/.venv` also has Yices with MCSAT and cvc5) |
-| `termination.py` | AProVE (Java, with the Yices 1 shim) and/or MU-TERM (Docker/Colima, image `raulgut/muterm-image:term-comp2025`) |
+| `mtt.py`, `RPO`, `ID-REMOVE`, `MB2OS`, `OS2U`, `UNRAVEL` | Python 3; a Maude with module transformers (a development build: checked with that of 2026-11-23) |
+| `POLY`, `POLY+RPO` (`poly.py`), `se-rpo.py` | Python 3 with `maude-se` (`python3 -m venv poly/.venv && poly/.venv/bin/pip install maude-se`) |
+| AProVE | Java and `aprove.jar` (release `master_2026_02_15` from aprove-developers/aprove-releases on GitHub), set in `APROVE_JAR`; Yices 2 for its SMT problems |
+| MU-TERM | Docker (on macOS, Colima) and the image `raulgut/muterm-image:term-comp2025` |
+| `SE-RPO[M]`, `POLY[M]` in Maude | a Maude with Maude-SE: build it from `se-rpo/maude-se/` |
+
+Where the programs are: environment variables, else `mtt.env`, else the
+`PATH` (see `mttenv.py`). `docs/installation.md` says where to get each one
+and which versions have been checked.
 
 ## Layout
 
 | Path | What |
 |---|---|
+| `mtt.py` | the entry point: the whole chain, with checks and one form of output |
+| `mttenv.py`, `mtt.env.example` | where the programs are (copy to `mtt.env`, not in git) |
 | `rpo.maude` | `RPO[M]` (with `unravel.maude`, `mb2os.maude`) |
 | `unravel.maude`, `mb2os.maude`, `os2u.maude`, `id-remove.maude` | the transformers of MTT's route: conditions, memberships, sorts, identities |
 | `se-rpo/` | `SE-RPO[M]`, `se-rpo.py`, and the patches to build Maude with Maude-SE |
 | `poly/` | `POLY[M]`, `poly.py` (also `POLY+RPO`) |
-| `backends/` | `termination.py` (AProVE, MU-TERM), `tpdb.maude`, `muterm-local.sh` |
+| `backends/` | `termination.py` (AProVE, MU-TERM), `tpdb.maude`, `muterm-local.sh`, the Yices 1 shim for AProVE |
 | `examples/` | one example per tool |
 | `*-test/`, `run-tests.sh` | the tests: `./run-tests.sh` (stock Maude), `./run-tests.sh --se` (also POLY and SE-RPO) |
 | `docs/` | the user documentation (Sphinx): `docs/README.md` says how to build it |
-| `oldies/` | earlier versions of the transformers |
-| `legacy/` | MTT 1.5 (Full Maude) |
+| `oldies/` | old versions, kept for reference: MTT 1.5 (`oldies/mtt-1.5/`, Full Maude) and earlier versions of the transformers |
 
 ## Documentation
 
