@@ -81,7 +81,7 @@ red in SEARCH-TEST : rpoScore(rpoNuitp, found('SWAP-REN)) == 1 1 .
 red in SEARCH-TEST : getOps(found('SWAP-REN))
   == (op 'n : 'S -> 'S [rpo(0)] . op 'r : 'S -> 'S [rpo(1)] . op 'sw : 'S -> 'S [rpo(2)] .) .
 red in SEARCH-TEST : result('SWAP-REN)
-  == {nil, warning("RPO: no order given: the best order found contradicts this equation (r > l, or a condition above l), which no extension of it can orient:")
+  == {nil, warning("RPO: no order given: the best order found contradicts this equation (r >= l, or a condition side >= l), which no extension of it can orient:")
            advisory("  [ren] r(n(X:S)) = n(r(sw(X:S)))")} .
 
 ---- The running example of the MTT 2.0 report (mtt-docs, latex/) (Example "Our running
@@ -119,7 +119,9 @@ fmod NAT-AC is
   op dist : Nat Nat -> Nat [comm] .
   op pred : Nat -> Nat .
   vars M N : Nat .
-  eq s M + N = s (M + N) .
+  ---- Not s M + N = s (M + N): with id: 0, N := 0 gives s M = s M, which
+  ---- Maude rewrites forever (rpo-soundness-test.maude, NAT-ID-LOOP).
+  eq s M + s N = s s (M + N) .
   eq 0 <= N = True .
   eq s M <= 0 = False .
   eq s M <= s N = M <= N .
@@ -147,7 +149,8 @@ red in RPO : rpoStatus(upModule('NAT-AC-RPO, true), rpoKey(upModule('NAT-AC-RPO,
 red in RPO : rpoStatus(upModule('NAT-AC-RPO, true), rpoKey(upModule('NAT-AC-RPO, true), op 'ack : 'Nat 'Nat -> 'Nat [none] .)) == 1 2 .
 red in RPO : rpoFailsBy(rpoNuitp, upModule('NAT-AC-RPO, true)) == (ceq 'pred['N:Nat] = 'M:Nat if 's_['M:Nat] := 'N:Nat [none] .) .
 red in SEARCH-TEST : msgs(result('NAT-AC))
-  == advisory("RPO: 1 conditional equation(s) with variables bound by matching conditions were unraveled (UNRAVEL) before searching for the order, which is judged on the unraveled equations; their fresh operators are not in the result, and get the numbers U1-NAT-AC 14") .
+  == advisory("RPO: the identities were removed (ID-REMOVE) before searching for the order, which is judged on that module, with the identity equations and the variants of the equations: the order proves the termination of the module modulo its identities. The equations named below may be those variants.")
+     advisory("RPO: 1 conditional equation(s) with variables bound by matching conditions were unraveled (UNRAVEL) before searching for the order, which is judged on the unraveled equations; their fresh operators are not in the result, and get the numbers U1-NAT-AC 14") .
 
 ---- An AC equation that only Rubio's AC-RPO proves, with h above f (TPDB
 ---- AProVE_AC_04/AC12): the multiset comparison would reject that order.

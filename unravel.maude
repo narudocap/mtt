@@ -178,6 +178,12 @@ fmod UNRAVEL-CORE is
     = fth H is IL sorts SS . SSDS ODS' MAS EqS endfth .
   eq uSetOps(th H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet _ MAS:MembAxSet EqS RlS:RuleSet endth, ODS':OpDeclSet)
     = th H is IL sorts SS . SSDS ODS' MAS EqS RlS endth .
+  eq uSetOps(smod H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet _ MAS:MembAxSet EqS RlS:RuleSet
+                STDS:StratDeclSet STDFS:StratDefSet endsm, ODS':OpDeclSet)
+    = smod H is IL sorts SS . SSDS ODS' MAS EqS RlS STDS STDFS endsm .
+  eq uSetOps(sth H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet _ MAS:MembAxSet EqS RlS:RuleSet
+                STDS:StratDeclSet STDFS:StratDefSet endsth, ODS':OpDeclSet)
+    = sth H is IL sorts SS . SSDS ODS' MAS EqS RlS STDS STDFS endsth .
 
   op uSetEqs : Module EquationSet -> Module .
   eq uSetEqs(fmod H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet _ endfm, EqS)
@@ -188,6 +194,12 @@ fmod UNRAVEL-CORE is
     = fth H is IL sorts SS . SSDS ODS MAS EqS endfth .
   eq uSetEqs(th H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet _ RlS:RuleSet endth, EqS)
     = th H is IL sorts SS . SSDS ODS MAS EqS RlS endth .
+  eq uSetEqs(smod H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet _ RlS:RuleSet
+                STDS:StratDeclSet STDFS:StratDefSet endsm, EqS)
+    = smod H is IL sorts SS . SSDS ODS MAS EqS RlS STDS STDFS endsm .
+  eq uSetEqs(sth H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet _ RlS:RuleSet
+                STDS:StratDeclSet STDFS:StratDefSet endsth, EqS)
+    = sth H is IL sorts SS . SSDS ODS MAS EqS RlS STDS STDFS endsth .
 
   op uSetImports : Module ImportList -> Module .
   eq uSetImports(fmod H:Header is _ sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet EqS endfm, IL:ImportList)
@@ -198,6 +210,12 @@ fmod UNRAVEL-CORE is
     = fth H is IL sorts SS . SSDS ODS MAS EqS endfth .
   eq uSetImports(th H:Header is _ sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet EqS RlS:RuleSet endth, IL:ImportList)
     = th H is IL sorts SS . SSDS ODS MAS EqS RlS endth .
+  eq uSetImports(smod H:Header is _ sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet EqS RlS:RuleSet
+                   STDS:StratDeclSet STDFS:StratDefSet endsm, IL:ImportList)
+    = smod H is IL sorts SS . SSDS ODS MAS EqS RlS STDS STDFS endsm .
+  eq uSetImports(sth H:Header is _ sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet MAS:MembAxSet EqS RlS:RuleSet
+                   STDS:StratDeclSet STDFS:StratDefSet endsth, IL:ImportList)
+    = sth H is IL sorts SS . SSDS ODS MAS EqS RlS STDS STDFS endsth .
 
   ---- The module M with its own equations unraveled, FM its flattened module
   ---- (for the kinds); and a flattened module unraveled.

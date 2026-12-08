@@ -168,18 +168,22 @@ fmod SE-RPO is
   ---- are transformed by RPO('%rpo Q), so that SE-RPO[M] and RPO[M] have the
   ---- same form.
   op seRpo : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
-    -> ModuleResult .
+    -> ModuleResult [metadata "transformer"] .
   ceq seRpo(M:Module, nil, _, _, _, _)
     = {nil, warning("SE-RPO cannot transform a module that imports a module expression "
          + "with bound parameters; apply it to an instance.")}
     if rpoBoundImports(M) .
-  ---- As RPO, on the flattened module with its conditional equations with
-  ---- extra variables unraveled (unravel.maude).
+  ---- As RPO, on the flattened module, without its identities (ID-REMOVE,
+  ---- rpoId) and with its conditional equations with extra variables
+  ---- unraveled (unravel.maude).
   ceq seRpo(M:Module, nil, _, _, _, FM:Module)
-    = rpoMbMsg(FM, rpoUnravelMsg(FM0:Module, FM':Module,
-        rpoOutcome(rpoNuitp, FM', rpoStructured(M, FM, rpoMbOps(FM, getOps(FM'))))))
+    = rpoIdMsg(FM0:Module, rpoMbMsg(FM, rpoUnravelMsg(FM1:Module, FM':Module,
+        rpoOutcome(rpoNuitp, FM', rpoStructured(M, FM, rpoMbOps(FM, getOps(FM')))))))
     if not rpoBoundImports(M) /\ FM0 := rpoMb(FM) /\ rpoSupported(FM0)
-    /\ FM' := seSearch(unravelFlat(FM0)) .
+    /\ {FM1, nil} := rpoId(FM0) /\ FM' := seSearch(unravelFlat(FM1)) .
+  ceq seRpo(M:Module, nil, _, _, _, FM:Module) = {nil, Msgs:SystemMsgList}
+    if not rpoBoundImports(M) /\ FM0:Module := rpoMb(FM) /\ rpoSupported(FM0)
+    /\ {nil, Msgs} := rpoId(FM0) .
   ceq seRpo(_, nil, _, _, _, FM:Module) = {nil, rpoUnsupportedMsg(rpoMb(FM))} if not rpoSupported(rpoMb(FM)) .
   eq seRpo(_, _, _, _, _, _) = {nil, warning("SE-RPO expects one module and no options.")} [owise] .
 endfm

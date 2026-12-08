@@ -60,7 +60,7 @@ def run(filters, solver, order):
             t0 = time.time()
             run_mod = exp.module
             exp.run("fmod %s-REF is pr %s . op SR : -> Module [memo] . "
-                    "eq SR = rpoSearch(upModule('%s, true)) . endfm" % (run_mod, run_mod, mod))
+                    "eq SR = rpoSearch(sePrep(upModule('%s, true))) . endfm" % (run_mod, run_mod, mod))
             exp.module = run_mod + '-REF'
             smt = tuple(int(x) for x in exp.red('rpoScore(rpoNuitp, SR)').split())
             t_smt = time.time() - t0
@@ -103,10 +103,10 @@ def write_replay(replay, solver, order):
               '  eq atMost(C:Nat U:Nat, C\':Nat U\':Nat) = C < C\' or (C == C\' and U <= U\') .',
               '  op seCheck : Qid SeModel -> Bool .',
               '  eq seCheck(Q:Qid, MD:SeModel)',
-              ('    = seAttrs(seOrder(seProblem(upModule(Q, true)), MD)) == seAttrs(rpoSearch(upModule(Q, true))) .'
+              ('    = seAttrs(seOrder(seProblem(upModule(Q, true)), MD)) == seAttrs(rpoSearch(sePrep(upModule(Q, true)))) .'
                if order == 'pref' else
                '    = atMost(rpoScore(rpoNuitp, seOrder(seProblem(upModule(Q, true)), MD)),\n'
-               '             rpoScore(rpoNuitp, rpoSearch(upModule(Q, true)))) .'),
+               '             rpoScore(rpoNuitp, rpoSearch(sePrep(upModule(Q, true))))) .'),
               'endfm', '']
     for _, mod, model in replay:
         lines.append("red seCheck('%s, %s) ." % (mod, model))

@@ -140,10 +140,12 @@ red in RPO-TEST : checkRpo(upModule('TIE-AC, true)) .
 red in RPO : rpoTieable(upModule('TIE-AC, true), op '_+_ : '`[Nat`] '`[Nat`] -> '`[Nat`] [none] .) == false .
 red in RPO : rpoTieable(upModule('TIE-AC, true), op 'f : '`[Nat`] -> '`[Nat`] [none] .) .
 
----- Unities stay below every other operator, whatever the numbers: with e
----- (the identity of _+_) above c, X:NzS > e (NuITP's case of a variable
----- against a unity) would not be stable (X := c), and these two equations
----- loop. The second one is rejected.
+---- These two equations loop (g(c) -> g(e) -> g(c) ...). With e (the
+---- identity of _+_) above c, the case of a variable against a unity,
+---- X:NzS > e, is not stable (X := c), and the copy once accepted both.
+---- Unities stay below every other operator, whatever the numbers (also in
+---- the module without identities, where e is marked metadata "unity"):
+---- X:NzS > e holds, and g(e) = g(c) is rejected.
 fmod UNITY-LOW is
   sorts NzS S .
   subsort NzS < S .

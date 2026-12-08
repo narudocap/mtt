@@ -2,10 +2,11 @@
 """SE-RPO: the problem of RPO (../rpo.maude) solved by Maude-SE, which gives models.
 
 Usage (from anywhere; MAUDE_LIB is unset for both Maudes):
-    .venv/bin/python se-rpo.py FILE MODULE [--solver z3|yices] [--order pref|model] [--rounds N] [--out RESULT.maude] [--json]
+    se-rpo/.venv/bin/python se-rpo/se-rpo.py FILE MODULE [--solver z3|yices] [--order pref|model] [--rounds N] [--out RESULT.maude] [--json]
 
 FILE is loaded in the experimental Maude (it defines MODULE); SE-RPO searches
-an RPO for the equations of MODULE, as RPO[MODULE] does, and prints:
+an RPO for the equations of MODULE, as RPO[MODULE] does (after MB2OS,
+ID-REMOVE and UNRAVEL, when the module needs them), and prints:
     eqs N / unproved N / contradicted N   (judged by RPO's NuITP check)
     the advisories (or warnings) RPO gives with that order,
     the solver calls, and the order (the rpo and lex attributes).
@@ -384,9 +385,13 @@ def se_rpo(file, module, rounds=SMT_ROUNDS, verbose=False, exp=None, se=None, so
     exp.run("fmod %s is pr SE-RPO-CORE . op PB : -> SmtProblem [memo] . "
             "eq PB = seProblem(upModule('%s, true)) . endfm" % (run, module))
     exp.module = run
-    if exp.red("rpoSupported(upModule('%s, true))" % module) not in ('true', '(true).Bool'):
+    # As RPO[M]: the fragment is checked after MB2OS, and ID-REMOVE may fail.
+    if exp.red("rpoSupported(rpoMb(upModule('%s, true)))" % module) not in ('true', '(true).Bool'):
         return {'module': module, 'error': 'unsupported: ' +
-                exp.red("rpoUnsupportedMsg(upModule('%s, true))" % module)}
+                exp.red("rpoUnsupportedMsg(rpoMb(upModule('%s, true)))" % module)}
+    idfail = exp.red("seIdFail(upModule('%s, true))" % module)
+    if idfail not in ('nil', '(nil).SystemMsgList'):
+        return {'module': module, 'error': 'ID-REMOVE: ' + idfail}
     n = int(exp.red('seNEqs(PB)'))
     tb = time.time()
     # The base formula F as Base === F and Base, so that the converter
@@ -446,7 +451,9 @@ def se_rpo(file, module, rounds=SMT_ROUNDS, verbose=False, exp=None, se=None, so
     score, _ = learn(best)
     bm = best
     attrs = exp.red('seAttrs(seOrder(PB, %s))' % bm) if verbose else None
-    msgs = exp.red('seMsgs(seOrder(PB, %s))' % bm)
+    # RPO[M]'s messages with that order: MB2OS, ID-REMOVE and UNRAVEL, the
+    # equations not proved or contradicted, equivalent operators.
+    msgs = exp.red("seResultMsgs(upModule('%s, false), seOrder(PB, %s))" % (module, bm))
     adv = ' '.join(re.findall(r'"(RPO:[^"]*)"', msgs))
     res = {'module': module, 'eqs': int(exp.red('rpoNEqs(getEqs(seOrder(PB, %s)))' % bm)),
            'unproved': score[1], 'contradicted': score[0], 'advisories': adv,

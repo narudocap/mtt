@@ -336,7 +336,7 @@ fmod RPN-REV is
   eq [up]: a(b(X)) = a(c(b(X))) .
 endfm
 red in RPO-SEARCH-TEST : result('RPN-REV)
-  == {nil, warning("RPO: no order given: the best order found contradicts this equation (r > l, or a condition above l), which no extension of it can orient:")
+  == {nil, warning("RPO: no order given: the best order found contradicts this equation (r >= l, or a condition side >= l), which no extension of it can orient:")
            advisory("  [up] a(b(X:S)) = a(c(b(X:S)))")} .
 
 ---- An equation the order neither proves nor contradicts: the order is
@@ -352,7 +352,7 @@ fmod RPO-COMM is
 endfm
 red in RPO-SEARCH-TEST : given(result('RPO-COMM)) .
 red in RPO-SEARCH-TEST : msgs(result('RPO-COMM))
-  == advisory("RPO: the order does not prove this equation decreasing (l > r), and does not contradict it (r > l); other methods may prove it:")
+  == advisory("RPO: the order does not prove this equation decreasing (l > r), and does not contradict it (r >= l); other methods may prove it:")
      advisory("  [comm-f] f(X:S, Y:S) = f(Y:S, X:S)") .
 
 ---- A constructor above a defined operator: g(X) = f(X) needs g > f, so

@@ -9,9 +9,8 @@ make UNIF-VENDING-MACHINE-RPO is RPO[UNIF-VENDING-MACHINE] endm
 red in RPO-TEST : checkRpo(upModule('UNIF-VENDING-MACHINE-RPO, true)) .
 red in RPO-TEST : sameExceptRpo(upModule('UNIF-VENDING-MACHINE, true), upModule('UNIF-VENDING-MACHINE-RPO, true)) .
 
----- No order: the module is outside what RPO handles (built-in operators with
----- arguments, owise equations, memberships, or a variable left side); the make fails.
 make UNIF-VENDING-MACHINE-MB-RPO is RPO[UNIF-VENDING-MACHINE-MB] endm
-red in RPO-TEST : (upModule('UNIF-VENDING-MACHINE-MB-RPO, true) :: Module) == false .
+red in RPO-TEST : checkRpo(upModule('UNIF-VENDING-MACHINE-MB-RPO, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('UNIF-VENDING-MACHINE-MB, true), upModule('UNIF-VENDING-MACHINE-MB-RPO, true)) .
 
 quit

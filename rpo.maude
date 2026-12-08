@@ -3,7 +3,7 @@
 ---- statuses for the recursive operators that need one, such that every
 ---- equation of M decreases in the recursive path ordering (RPO) they
 ---- define; then the equations of M terminate. When there is no such order, RPO gives the best one: the
----- fewest equations contradicted (r > l, which no extension of the order can
+---- fewest equations contradicted (r >= l, which no extension of the order can
 ---- mend), then the most proved; it is given if it contradicts none, and the
 ---- equations it does not prove are named in advisories, left to other
 ---- methods. If every order contradicts some equation, RPO gives no order:
@@ -24,8 +24,24 @@
 ---- variable. Otherwise no order is given, with a warning for each kind of
 ---- problem. Rules are not checked.
 ----
----- The order: RPO on terms in normal form modulo the axioms, with a
----- precedence given by the numbers alone (unities lowest), as in MTA, the Maude Termination
+---- Identities (id:, left-id:, right-id:) are removed first (ID-REMOVE,
+---- id-remove.maude, when the module has any; rpoId): the order is found and
+---- judged on the identity equations and the variants of the equations, as
+---- in MTT. No RPO is compatible with an identity: f(X, e) > X by the
+---- subterm property, and f(X, e) = X modulo the identity. An equation with
+---- equal sides (such as a variant s M = s M of s M + N = s (M + N), with
+---- id: 0) is contradicted: it always loops. The identity elements stay
+---- unities in that module (marked metadata "unity", rpoMarkUnities, as
+---- NuITP's removeU does), below every other operator, and a variable is
+---- above a unity whose sort is not below the variable's when every other
+---- unity of a sort below it is above (rpoVarUnity, NuITP's checkRPOAvC):
+---- the variants need it (len(E) = s len(nil) needs E:Elt > nil). That
+---- comparison holds for the ground instances only, so the order then proves
+---- ground termination (the report, Section "Identities and unities").
+----
+---- The order: RPO on terms in normal form modulo the axioms (associativity
+---- and commutativity), with a
+---- precedence given by the numbers alone, as in MTA, the Maude Termination
 ---- Assistant (a tool of MFE, ~/git/MFE/src/MTA): total, unless equivalent
 ---- operators prove more equations than every total precedence without
 ---- contradicting more; then free operators (no assoc, comm
@@ -129,7 +145,11 @@
 ----               case of a variable against a unity is only stable if every
 ----               ground term of the variable's sort is above the unity
 ----               (without it, rpo-test/rpo-ties-test.maude, UNITY-LOW,
-----               loops). The shortcuts of checkRPOAvC
+----               loops). Since the check removes the identities first
+----               (RPO-CHECK, rpoIdFree), there are no unities left when it
+----               compares, and that case and the unities' place never apply;
+----               they are kept so that the copy stays close to NuITP's. The
+----               shortcuts of checkRPOAvC
 ----               for two constants of those classes are dropped (the general
 ----               case gives the same answer from the precedence). The
 ----               original is oldies/rpo-nuitp-verdict.maude; with it, NuITP
@@ -188,6 +208,7 @@ set include BOOLEAN off .
 ---- After the set line, so that these are loaded with BOOLEAN off too.
 sload unravel.maude
 sload mb2os.maude
+sload id-remove.maude
 
 fmod RPN-META is
     pr META-LEVEL .
@@ -1056,11 +1077,84 @@ endfm
 
 fmod RPO-CHECK is
   pr RPN-MODULE .
+  pr ID-REMOVE-CORE .
 
   vars M INT : Module .
   vars L R : Term .
   var  Cd : Condition .
   var  EqS : EquationSet .
+
+  ---- Identities: ID-REMOVE first, when some operator has one. Rewriting
+  ---- modulo the identities terminates if the module without them, with the
+  ---- identity equations f(e, X) = X and the variants of its equations
+  ---- (Duran, Lucas, Meseguer, IJCAR 2008), does; RPO's AC-RPO is Rubio's,
+  ---- which handles associativity and commutativity, not identities, so the
+  ---- order is searched for and judged on that module, and checkRpo
+  ---- judges a module on it too (rpoIdFree). The operators keep
+  ---- their names and kinds, so the order is given back to M as it is.
+  ---- rpoIdHas only scans the attributes: a module without identities, or
+  ---- one ID-REMOVE has already transformed, costs nothing more. ID-REMOVE's
+  ---- own checks (idem, a variable as left side) give its warnings.
+  op rpoIdHas : OpDeclSet -> Bool .
+  eq rpoIdHas((op _ : _ -> _ [id(_) _] .) _) = true .
+  eq rpoIdHas((op _ : _ -> _ [left-id(_) _] .) _) = true .
+  eq rpoIdHas((op _ : _ -> _ [right-id(_) _] .) _) = true .
+  eq rpoIdHas(_) = false [owise] .
+
+  ---- ID-REMOVE gets the equational part (rpoEqPart): the equations are
+  ---- what is checked, ID-REMOVE would reject a rule whose left side is a
+  ---- variable, and it does not take strategy modules.
+  op rpoEqPart : Module -> Module .
+  eq rpoEqPart(mod H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet
+                 MAS:MembAxSet EqS:EquationSet _ endm)
+    = fmod H is IL sorts SS . SSDS ODS MAS EqS endfm .
+  eq rpoEqPart(smod H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet
+                 MAS:MembAxSet EqS:EquationSet _ _ _ endsm)
+    = fmod H is IL sorts SS . SSDS ODS MAS EqS endfm .
+  eq rpoEqPart(th Q:Qid is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet
+                 MAS:MembAxSet EqS:EquationSet _ endth)
+    = fth Q is IL sorts SS . SSDS ODS MAS EqS endfth .
+  eq rpoEqPart(sth H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet ODS:OpDeclSet
+                 MAS:MembAxSet EqS:EquationSet _ _ _ endsth)
+    = fmod H is IL sorts SS . SSDS ODS MAS EqS endfm .
+  eq rpoEqPart(M:Module) = M [owise] .
+
+  ---- The module without identities, for the check; M itself if it has
+  ---- none (an error term if ID-REMOVE rejects it).
+  op rpoIdFree : Module ~> Module .
+  ceq rpoIdFree(M) = rpoMarkUnities(M, M':Module) if rpoIdHas(getOps(M)) /\ {M', nil} := removeIdsChecked(rpoEqPart(M)) .
+  eq rpoIdFree(M) = M [owise] .
+
+  ---- The identity elements of M marked metadata "unity" in M', the module
+  ---- without identities, as NuITP's removeU does (fixMetadata): they stay
+  ---- unities for the order, below every other operator, and a variable
+  ---- may be above them (rpoVarUnity, RPO-CORE). A metadata the constant had
+  ---- is replaced (a constant has no status).
+  op rpoMarkUnities : Module Module -> Module .
+  eq rpoMarkUnities(M, M':Module) = setOps(M', rpoMarkIn(M', rpoIdElems(getOps(M)), getOps(M'))) .
+
+  op rpoIdElems : OpDeclSet -> TermList .
+  eq rpoIdElems((op _ : _ -> _ [id(T:Term) _] .) ODS:OpDeclSet) = T, rpoIdElems(ODS) .
+  eq rpoIdElems((op _ : _ -> _ [left-id(T:Term) _] .) ODS:OpDeclSet) = T, rpoIdElems(ODS) .
+  eq rpoIdElems((op _ : _ -> _ [right-id(T:Term) _] .) ODS:OpDeclSet) = T, rpoIdElems(ODS) .
+  eq rpoIdElems(_) = empty [owise] .
+
+  op rpoMarkIn : Module TermList OpDeclSet -> OpDeclSet .
+  eq rpoMarkIn(_, _, none) = none .
+  eq rpoMarkIn(M, TL:TermList, (op F:Qid : nil -> Ty:Type [AtS:AttrSet] .) ODS:OpDeclSet)
+    = (op F : nil -> Ty [if rpoIsIdElem(M, F, Ty, TL) then rpoUnityAttr(AtS) else AtS fi] .)
+      rpoMarkIn(M, TL, ODS) .
+  eq rpoMarkIn(M, TL:TermList, OD:OpDecl ODS:OpDeclSet) = OD rpoMarkIn(M, TL, ODS) [owise] .
+
+  op rpoIsIdElem : Module Qid Type TermList -> Bool .
+  eq rpoIsIdElem(_, _, _, empty) = false .
+  eq rpoIsIdElem(M, F:Qid, Ty:Type, (C:Constant, TL:TermList))
+    = (getName(C) == F and-then sameKind(M, getType(C), Ty)) or-else rpoIsIdElem(M, F, Ty, TL) .
+  eq rpoIsIdElem(M, F:Qid, Ty:Type, (_, TL:TermList)) = rpoIsIdElem(M, F, Ty, TL) [owise] .
+
+  op rpoUnityAttr : AttrSet -> AttrSet .
+  eq rpoUnityAttr(metadata(_) AtS:AttrSet) = rpoUnityAttr(AtS) .
+  eq rpoUnityAttr(AtS:AttrSet) = AtS metadata("unity") [owise] .
 
   ---- The module on which NuITP checks: M with its polymorphic operators
   ---- expanded to every kind (initInternal).
@@ -1070,7 +1164,19 @@ fmod RPO-CHECK is
   ---- Equations of M that its rpo attributes do not orient; none if all pass.
   ---- M is a flat module, as NuITP builds it in `set module`.
   op rpoFailures : Module -> [EquationSet] .
-  eq rpoFailures(M) = rpoFailures(rpoInternal(M), removeNonExec(getEqs(M))) .
+  ---- Without identities first (rpoIdFree): the copy's own change. The
+  ---- identity equations ID-REMOVE adds (idEqs: f(e, X) = X, and
+  ---- f(X, f(e, Y)) = f(X, Y) for an associative f without comm) are not
+  ---- judged: they decrease in every RPO (subterm, and one argument fewer
+  ---- under the same associative head), and their kind variables are terms
+  ---- NuITP's comparison cannot handle. Their variants are judged.
+  eq rpoFailures(M) = rpoFailuresIn(rpoIdFree(M), if rpoIdHas(getOps(M)) then idEqs(M, getOps(M)) else none fi) .
+  op rpoFailuresIn : Module EquationSet -> [EquationSet] .
+  eq rpoFailuresIn(M, EqS) = rpoFailures(rpoInternal(M), rpoMinusEqs(removeNonExec(getEqs(M)), EqS)) .
+
+  op rpoMinusEqs : EquationSet EquationSet -> EquationSet .
+  eq rpoMinusEqs(E:Equation EqS, E EqS':EquationSet) = rpoMinusEqs(EqS, E EqS') .
+  eq rpoMinusEqs(EqS, _) = EqS [owise] .
 
   op rpoFailures : Module EquationSet -> [EquationSet] .
   eq rpoFailures(_, none) = none .
@@ -1110,8 +1216,9 @@ fmod RPO-CHECK is
   eq nuAbove(_, _, empty) = true .
   eq nuAbove(INT, L, (R, TL:TermList)) = checkRPO(INT, L, R) and-then nuAbove(INT, L, TL) .
 
-  ---- Of the equations EqS, those the order contradicts: R > L, or a side of
-  ---- an equality condition above L. An error term if NuITP cannot compare
+  ---- Of the equations EqS, those the order contradicts: R >= L, or a side
+  ---- of an equality condition >= L (equal to L modulo the axioms: such an
+  ---- equation always loops, and no order proves it). An error term if NuITP cannot compare
   ---- the terms of one of them.
   op nuContra : Module EquationSet -> [EquationSet] .
   eq nuContra(_, none) = none .
@@ -1124,7 +1231,7 @@ fmod RPO-CHECK is
 
   op nuAnyAbove : Module TermList Term -> [Bool] .
   eq nuAnyAbove(_, empty, _) = false .
-  ceq nuAnyAbove(INT, (R, TL:TermList), L) = B:Bool or-else nuAnyAbove(INT, TL, L)
+  ceq nuAnyAbove(INT, (R, TL:TermList), L) = (R == L or-else B:Bool) or-else nuAnyAbove(INT, TL, L)
     if B := checkRPO(INT, R, L) .
 
   ---- The verdict of `check rpo`: every operator has an rpo number, every lex
@@ -1155,7 +1262,8 @@ fmod RPO-CORE is
   ---- the user's session with that name would replace it, and make
   ---- the transformer unusable.
   pr MAP{OpDecl, Nat} * (op empty : -> Map{OpDecl, Nat} to noNum,
-                         op _,_ : Map{OpDecl, Nat} Map{OpDecl, Nat} -> Map{OpDecl, Nat} to _#_) .
+                         op _,_ : Map{OpDecl, Nat} Map{OpDecl, Nat} -> Map{OpDecl, Nat} to _#_,
+                         op undefined to noNumFor) .
 
   var  F : Qid .
   var  C : Constant .
@@ -1309,7 +1417,40 @@ fmod RPO-CORE is
   ceq rpoUnityO(M, O, (op _ : _ -> _ [id(T) _] .) _) = true if rpoKeyT(M, T) == O .
   ceq rpoUnityO(M, O, (op _ : _ -> _ [left-id(T) _] .) _) = true if rpoKeyT(M, T) == O .
   ceq rpoUnityO(M, O, (op _ : _ -> _ [right-id(T) _] .) _) = true if rpoKeyT(M, T) == O .
+  ---- In the module without identities (ID-REMOVE), the unities are marked
+  ---- metadata "unity" (rpoMarkUnities, RPO-CHECK), as NuITP's removeU does.
+  ceq rpoUnityO(M, O, (op F : nil -> Ty [metadata("unity") _] .) _) = true
+    if rpoKey(M, op F : nil -> Ty [none] .) == O .
   eq rpoUnityO(_, _, _) = false [owise] .
+
+  ---- A variable above a unity (Definition "RPO" in the report, rule 0;
+  ---- NuITP's checkRPOAvC): V > e for a unity e whose sort is not below V's
+  ---- sort, when every other unity of a sort below V's is above e. Unities
+  ---- are below every other operator (rpoAbove, and the encoding), so every
+  ---- ground instance of V, a term of V's sort and never e, is above e: the
+  ---- relation is stable under ground substitutions, and proves ground
+  ---- termination. rpoVarUnity is the part that does not depend on the
+  ---- precedence; rpoUnitiesUnder the unities that must be above e.
+  op rpoVarUnity : Module Variable Term -> Bool .
+  eq rpoVarUnity(M, V, C) = rpoIsUnity(M, rpoKeyT(M, C)) and-then not sortLeq(M, getType(C), getType(V)) .
+  eq rpoVarUnity(_, _, _) = false [owise] .
+
+  op rpoUnitiesUnder : Module Variable Term -> TermList .
+  eq rpoUnitiesUnder(M, V, C) = rpoUnitiesUnderIn(M, getType(V), C, rpoUnityTerms(getOps(M))) .
+  op rpoUnitiesUnderIn : Module Type Term TermList -> TermList .
+  eq rpoUnitiesUnderIn(_, _, _, empty) = empty .
+  eq rpoUnitiesUnderIn(M, Ty, C, (T, TL))
+    = (if rpoKeyT(M, T) =/= rpoKeyT(M, C) and-then sortLeq(M, getType(T), Ty) then T else empty fi),
+      rpoUnitiesUnderIn(M, Ty, C, TL) .
+
+  ---- The unities of a module: the identity elements of its operators, and
+  ---- the constants marked metadata "unity".
+  op rpoUnityTerms : OpDeclSet -> TermList .
+  eq rpoUnityTerms((op _ : _ -> _ [id(T) _] .) ODS) = T, rpoUnityTerms(ODS) .
+  eq rpoUnityTerms((op _ : _ -> _ [left-id(T) _] .) ODS) = T, rpoUnityTerms(ODS) .
+  eq rpoUnityTerms((op _ : _ -> _ [right-id(T) _] .) ODS) = T, rpoUnityTerms(ODS) .
+  eq rpoUnityTerms((op F : nil -> Ty [metadata("unity") _] .) ODS) = qid(string(F) + "." + string(Ty)), rpoUnityTerms(ODS) .
+  eq rpoUnityTerms(_) = empty [owise] .
 
   op rpoCtor : AttrSet -> Bool .
   eq rpoCtor(ctor _) = true .
@@ -1418,8 +1559,13 @@ fmod RPO-CORE is
   ---- NuITP's code cannot compare two terms.
   ------------------------------------------------------------------------------
 
+  ---- Each unity of the list above the unity e (a precedence comparison).
+  op rpoAllAbove : Module Map{OpDecl, Nat} TermList Term -> Bool .
+  eq rpoAllAbove(_, _, empty, _) = true .
+  eq rpoAllAbove(M, NM, (T, TL), S) = rpoAbove(M, NM, T, S) and-then rpoAllAbove(M, NM, TL, S) .
+
   op rpoGt : Module Map{OpDecl, Nat} Term Term -> Bool .
-  eq rpoGt(_, _, V, _) = false .
+  eq rpoGt(M, NM, V, T) = rpoVarUnity(M, V, T) and-then rpoAllAbove(M, NM, rpoUnitiesUnder(M, V, T), T) .
   eq rpoGt(_, _, C, V) = false .
   eq rpoGt(_, _, F[NTL], V) = rpoOccurs(V, NTL) .
   eq rpoGt(M, NM, S, T)
@@ -1751,12 +1897,21 @@ fmod RPO-CORE is
   op rpoRevIn : Module Map{OpDecl, Nat} EquationSet -> EquationSet .
   eq rpoRevIn(_, _, none) = none .
   eq rpoRevIn(M, NM, (eq L = R [AtS] .) EqS)
-    = (if rpoAnyGt(M, NM, rpoNorms(M, R), rpoNorm(M, L)) then (eq L = R [AtS] .) else none fi)
+    = (if rpoAnyGe(M, NM, rpoNorms(M, R), rpoNorm(M, L)) then (eq L = R [AtS] .) else none fi)
       rpoRevIn(M, NM, EqS) .
   eq rpoRevIn(M, NM, (ceq L = R if Cd [AtS] .) EqS)
-    = (if rpoAnyGt(M, NM, rpoNorms(M, (R, rpoEvalTerms(Cd))), rpoNorm(M, L))
+    = (if rpoAnyGe(M, NM, rpoNorms(M, (R, rpoEvalTerms(Cd))), rpoNorm(M, L))
        then (ceq L = R if Cd [AtS] .) else none fi)
       rpoRevIn(M, NM, EqS) .
+
+  ---- Some term of the list above T, or equal to it (in normal form modulo
+  ---- the axioms): the contradiction of an equation, which then always loops.
+  op rpoAnyGe : Module Map{OpDecl, Nat} TermList Term -> Bool .
+  eq rpoAnyGe(M, NM, TL, T) = rpoAnyEq(TL, T) or-else rpoAnyGt(M, NM, TL, T) .
+
+  op rpoAnyEq : TermList Term -> Bool .
+  eq rpoAnyEq((_:TermList, T, _:TermList), T) = true .
+  eq rpoAnyEq(_, _) = false [owise] .
 
   ---- Some term of the list above T.
   op rpoAnyGt : Module Map{OpDecl, Nat} TermList Term -> Bool .
@@ -1927,14 +2082,14 @@ fmod RPO-CORE is
   eq rpoFailMsg(M, EqS)
     = advisory("RPO: the order does not prove " + rpoHowMany(EqS)
                + " decreasing (l > r), and does not contradict " + rpoThem(EqS)
-               + " (r > l); other methods may prove " + rpoThem(EqS) + ":")
+               + " (r >= l); other methods may prove " + rpoThem(EqS) + ":")
       rpoEqMsgs(M, EqS) [owise] .
 
   ---- Every order tried contradicts some equation: no order is given.
   op rpoNoOrderMsg : Module EquationSet -> SystemMsgList .
   eq rpoNoOrderMsg(M, EqS)
     = warning("RPO: no order given: the best order found contradicts " + rpoHowMany(EqS)
-              + " (r > l, or a condition above l), which no extension of it can orient:")
+              + " (r >= l, or a condition side >= l), which no extension of it can orient:")
       rpoEqMsgs(M, EqS) .
 
   ---- What RPO handles (rpoSupported), checked on the flattened module
@@ -2218,7 +2373,8 @@ view SmtTerm from TRIV to META-LEVEL is sort Elt to Term . endv
 fmod RPO-SMT is
   pr RPO-CORE .
   pr MAP{SmtTerm, Nat} * (op empty : -> Map{SmtTerm, Nat} to noIdx,
-                          op _,_ : Map{SmtTerm, Nat} Map{SmtTerm, Nat} -> Map{SmtTerm, Nat} to _%%_) .
+                          op _,_ : Map{SmtTerm, Nat} Map{SmtTerm, Nat} -> Map{SmtTerm, Nat} to _%%_,
+                          op undefined to noIdxFor) .
 
   vars M FM : Module .
   vars S T L R V' : Term .
@@ -2378,7 +2534,14 @@ fmod RPO-SMT is
 
   ---- The definition of s > t.
   op defOf : SmtCtx SmtSt Term Term -> SmtRes .
-  eq defOf(C, St, V, T) = res(St, ff) .
+  ---- A variable is above a unity only (rpoVarUnity): every other unity of
+  ---- a sort below the variable's above it in the precedence.
+  eq defOf(ctx(M, KI, STs), St, V, T)
+    = res(St, if rpoVarUnity(M, V, T) then unitiesAbove(M, KI, rpoUnitiesUnder(M, V, T), T) else ff fi) .
+  op unitiesAbove : Module Map{OpDecl, Nat} TermList Term -> Term .
+  eq unitiesAbove(_, _, empty, _) = tt .
+  eq unitiesAbove(M, KI, (S, TL), T)
+    = band('_>_[pvar(KI[smtKey(M, S)]), pvar(KI[smtKey(M, T)])], unitiesAbove(M, KI, TL, T)) .
   eq defOf(C, St, S, V)
     = res(St, if S :: Variable then ff else (if rpoOccurs(V, rpoArgs(S)) then tt else ff fi) fi) .
   ceq defOf(C, St, S, T) = res(St2, bor(F1, F2))
@@ -2674,12 +2837,12 @@ fmod RPO-SMT is
   op eqDefs : SmtCtx SmtSt EquationSet Nat -> SmtRes .
   eq eqDefs(C, St, none, N) = res(St, int(N)) .
   ceq eqDefs(ctx(M, KI, STs), St, (eq L = R [AtS] .) EqS, N)
-    = eqDefs(ctx(M, KI, STs), addDefs(St2, ('_===_[evar(N), F1], '_===_[cvar(N), F2])), EqS, s N)
+    = eqDefs(ctx(M, KI, STs), addDefs(St2, ('_===_[evar(N), F1], '_===_[cvar(N), if R' == L' then tt else F2 fi])), EqS, s N)
     if L' := rpoNorm(M, L) /\ R' := rpoNorm(M, R)
     /\ res(St1, F1) := allGt(St, L', R')
     /\ res(St2, F2) := anyGt(St1, R', L') .
   ceq eqDefs(ctx(M, KI, STs), St, (ceq L = R if Cd [AtS] .) EqS, N)
-    = eqDefs(ctx(M, KI, STs), addDefs(St2, ('_===_[evar(N), F1], '_===_[cvar(N), F2])), EqS, s N)
+    = eqDefs(ctx(M, KI, STs), addDefs(St2, ('_===_[evar(N), F1], '_===_[cvar(N), if rpoAnyEq(TL', L') then tt else F2 fi])), EqS, s N)
     if L' := rpoNorm(M, L) /\ TL' := rpoNorms(M, (R, rpoEvalTerms(Cd)))
     /\ res(St1, F1) := allGt(St, L', TL')
     /\ res(St2, F2) := anyGt(St1, TL', L') .
@@ -3156,6 +3319,25 @@ fmod RPO-SEARCH is
   op rpoMb : Module -> Module .
   eq rpoMb(FM:Module) = if mbHas(FM:Module) then mb2osFlat(FM:Module) else FM:Module fi .
 
+  ---- Identities: ID-REMOVE first, when some operator has one (rpoIdHas,
+  ---- rpoEqPart and the reasons: RPO-CHECK).
+  op rpoId : Module -> ModuleResult .
+  eq rpoId(FM:Module)
+    = if rpoIdHas(getOps(FM:Module)) then rpoIdMark(FM, removeIdsChecked(rpoEqPart(FM:Module))) else {FM:Module, nil} fi .
+  op rpoIdMark : Module ModuleResult -> ModuleResult .
+  eq rpoIdMark(FM:Module, {M':Module, Msgs:SystemMsgList}) = {rpoMarkUnities(FM, M'), Msgs} .
+  eq rpoIdMark(_, MR:ModuleResult) = MR [owise] .
+
+  op rpoIdMsg : Module ModuleResult -> ModuleResult .
+  eq rpoIdMsg(FM:Module, {ML:ModuleList, Msgs:SystemMsgList})
+    = {ML, if rpoIdHas(getOps(FM:Module))
+           then advisory("RPO: the identities were removed (ID-REMOVE) before searching for the"
+                         + " order, which is judged on that module, with the identity equations and"
+                         + " the variants of the equations: the order proves the termination of"
+                         + " the module modulo its identities. The equations named below may be"
+                         + " those variants.") Msgs
+           else Msgs fi} .
+
   op rpoMbOps : Module OpDeclSet -> OpDeclSet .
   eq rpoMbOps(FM:Module, ODS:OpDeclSet)
     = if mbHas(FM:Module) then mbOrigOps(FM:Module, ODS:OpDeclSet) else ODS:OpDeclSet fi .
@@ -3237,8 +3419,10 @@ fmod RPO is
   ---- FM. The top call computes the attributes on FM and applies them to M;
   ---- a call on an import applies those it receives as options, without
   ---- computing any order.
+  ---- Marked as the transformer: rpoId and ID-REMOVE's removeIdsChecked
+  ---- also return a ModuleResult.
   op rpo : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
-    -> ModuleResult .
+    -> ModuleResult [metadata "transformer"] .
   ceq rpo(M:Module, nil, _, _, _, _)
     = {nil, warning("RPO cannot transform a module that imports a module expression "
          + "with bound parameters (an instantiation with a parameter of the module "
@@ -3252,11 +3436,17 @@ fmod RPO is
   ---- replaces them by membership predicates; the order is searched for,
   ---- and judged, on that module, and its numbers are given back to the
   ---- operators of M (rpoMbOps).
+  ---- A module with identities is then given ID-REMOVE (id-remove.maude):
+  ---- the order is searched for, and judged, on its identity equations and
+  ---- the variants of its equations (rpoId).
   ceq rpo(M:Module, nil, _, _, _, FM:Module)
-    = rpoMbMsg(FM, rpoUnravelMsg(FM0:Module, FM':Module, rpoTieMsg(FM',
-        rpoOutcome(rpoNuitp, FM', rpoStructured(M, FM, rpoMbOps(FM, getOps(FM')))))))
+    = rpoIdMsg(FM0:Module, rpoMbMsg(FM, rpoUnravelMsg(FM1:Module, FM':Module, rpoTieMsg(FM',
+        rpoOutcome(rpoNuitp, FM', rpoStructured(M, FM, rpoMbOps(FM, getOps(FM'))))))))
     if not rpoBoundImports(M) /\ FM0 := rpoMb(FM) /\ rpoSupported(FM0)
-    /\ FM' := rpoSearch(unravelFlat(FM0)) .
+    /\ {FM1, nil} := rpoId(FM0) /\ FM' := rpoSearch(unravelFlat(FM1)) .
+  ceq rpo(M:Module, nil, _, _, _, FM:Module) = {nil, Msgs:SystemMsgList}
+    if not rpoBoundImports(M) /\ FM0:Module := rpoMb(FM) /\ rpoSupported(FM0)
+    /\ {nil, Msgs} := rpoId(FM0) .
   ceq rpo(_, nil, _, _, _, FM:Module) = {nil, rpoUnsupportedMsg(rpoMb(FM))} if not rpoSupported(rpoMb(FM)) .
   eq rpo(M:Module, '%rpo OPT:QidList, _, _, _, FM:Module) = {rpoStructured(M, FM, rpoDecode(OPT)), nil} .
   eq rpo(_, _, _, _, _, _) = {nil, warning("RPO expects one module and no options.")} [owise] .

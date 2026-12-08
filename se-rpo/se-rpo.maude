@@ -22,11 +22,14 @@
 ----     equations, then the most proved, by binary search, each step a model
 ----     that tightens the bound) and the refinement loop (at most smtRounds
 ----     solves, the best order by the check's score kept).
----- So SE-RPO is not a module transformer: no SE-RPO[M]. The result is the
----- flattened module with the rpo and lex attributes (seOrder of the best
----- model), and the structured one (seStructured: M with its own
+---- (The transformer SE-RPO[M], se-rpo-transformer.maude, runs the same
+---- search inside a Maude built with Maude-SE.) The module is prepared as
+---- RPO[M] prepares it (sePrep: MB2OS, ID-REMOVE, UNRAVEL). The result is the
+---- prepared flattened module with the rpo and lex attributes (seOrder of
+---- the best model), and the structured one (seStructured: M with its own
 ---- declarations annotated and its imports transformed by RPO('%rpo Q)),
----- as RPO[M] gives it; se-rpo.py prints the advisories RPO would give.
+---- as RPO[M] gives it, with RPO[M]'s messages (seOutcome); se-rpo.py
+---- prints those advisories.
 ---- Setup and usage: README.md. Tests: se-rpo-test.py.
 
 load ../rpo.maude
@@ -34,7 +37,7 @@ load ../rpo.maude
 fmod SE-RPO-CORE is
   pr RPO-SEARCH .
 
-  vars M M' : Module .
+  vars M M' FM FM0 FM1 : Module .
   var  I : Nat .
   var  O : OpDecl .
   var  P : NatList .
@@ -48,8 +51,22 @@ fmod SE-RPO-CORE is
   ---- As RPO, the goal is first reached with every number different
   ---- (seStrictFormula), and equivalent operators are used only if they
   ---- prove more equations without contradicting more.
+  ---- The module is first prepared as RPO[M] prepares it (sePrep): MB2OS
+  ---- when it has memberships (rpoMb), ID-REMOVE when it has identities
+  ---- (rpoId), and its conditional equations with extra variables unraveled
+  ---- (unravelFlat); the order is searched for, and judged, on the result.
   op seProblem : Module -> SmtProblem .
-  eq seProblem(M) = smtProblem(rpoSetOps(M, rpoCtorAgree(getOps(M)))) .
+  eq seProblem(M) = seProblemOf(sePrep(M)) .
+  op seProblemOf : Module -> SmtProblem .
+  eq seProblemOf(M) = smtProblem(rpoSetOps(M, rpoCtorAgree(getOps(M)))) .
+
+  op sePrep : Module -> Module .
+  ceq sePrep(M) = unravelFlat(M') if {M', nil} := rpoId(rpoMb(M)) .
+
+  ---- Why ID-REMOVE failed on M (nil if it did not).
+  op seIdFail : Module -> SystemMsgList .
+  ceq seIdFail(M) = Msgs:SystemMsgList if {nil, Msgs:SystemMsgList} := rpoId(rpoMb(M)) .
+  eq seIdFail(M) = nil [owise] .
 
   ---- Every P different, for the strict phase.
   op seDistinct : SmtProblem -> Term .
@@ -126,11 +143,21 @@ fmod SE-RPO-CORE is
   ceq seLearn(PB:SmtProblem, MD) = learn(rpoScore(rpoNuitp, M), learned(PB, M, Fr:EquationSet, Cr:EquationSet))
     if M := seOrder(PB, MD) /\ Fr := rpoFailsBy(rpoNuitp, M) /\ Cr := rpoContraBy(rpoNuitp, M, Fr) .
 
-  ---- The result as RPO[M] gives it: M with its own declarations
-  ---- annotated and its imports transformed by RPO('%rpo Q), from the
-  ---- flattened module FM' with the order.
+  ---- The result as RPO[M] gives it, from the structured module M and the
+  ---- prepared flattened module M' with the order (seOrder): M with its own
+  ---- declarations annotated and its imports transformed by RPO('%rpo Q),
+  ---- or no module when the order contradicts some equation, with RPO's
+  ---- messages (seOutcome); the module alone (seStructured), and the
+  ---- messages alone (seResultMsgs).
+  op seOutcome : Module Module -> ModuleResult .
+  ceq seOutcome(M, M')
+    = rpoIdMsg(FM0, rpoMbMsg(FM, rpoUnravelMsg(FM1, M', rpoTieMsg(M',
+        rpoOutcome(rpoNuitp, M', rpoStructured(M, FM, rpoMbOps(FM, getOps(M'))))))))
+    if FM := upModule(getName(M), true) /\ FM0 := rpoMb(FM) /\ {FM1, nil} := rpoId(FM0) .
   op seStructured : Module Module -> Module .
-  eq seStructured(M, M') = rpoStructured(M, upModule(getName(M), true), getOps(M')) .
+  eq seStructured(M, M') = rpoStructured(M, upModule(getName(M), true), rpoMbOps(upModule(getName(M), true), getOps(M'))) .
+  op seResultMsgs : Module Module -> SystemMsgList .
+  ceq seResultMsgs(M, M') = Msgs:SystemMsgList if {_, Msgs:SystemMsgList} := seOutcome(M, M') .
 
   ---- For the reading in RPO's preference order (se-rpo.py --order pref,
   ---- the default), as RPO's readStats and readOrder: the lex

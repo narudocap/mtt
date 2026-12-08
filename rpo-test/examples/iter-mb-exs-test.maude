@@ -5,14 +5,12 @@ load src/iter-mb-exs.maude
 load ../../rpo.maude
 load ../rpo-test-lib.maude
 
----- No order: the module is outside what RPO handles (built-in operators with
----- arguments, owise equations, memberships, or a variable left side); the make fails.
 make ITER-MB-EX1-RPO is RPO[ITER-MB-EX1] endm
-red in RPO-TEST : (upModule('ITER-MB-EX1-RPO, true) :: Module) == false .
+red in RPO-TEST : checkRpo(upModule('ITER-MB-EX1-RPO, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('ITER-MB-EX1, true), upModule('ITER-MB-EX1-RPO, true)) .
 
----- No order: the module is outside what RPO handles (built-in operators with
----- arguments, owise equations, memberships, or a variable left side); the make fails.
 make ITER-MB-EX2-RPO is RPO[ITER-MB-EX2] endm
-red in RPO-TEST : (upModule('ITER-MB-EX2-RPO, true) :: Module) == false .
+red in RPO-TEST : checkRpo(upModule('ITER-MB-EX2-RPO, true)) .
+red in RPO-TEST : sameExceptRpo(upModule('ITER-MB-EX2, true), upModule('ITER-MB-EX2-RPO, true)) .
 
 quit

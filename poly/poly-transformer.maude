@@ -734,7 +734,7 @@ fmod POLY is
   ----   POLY[M]('%poly Q)     call on an import, Q the interpretation
   ------------------------------------------------------------------------------
   op poly : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
-    -> ModuleResult .
+    -> ModuleResult [metadata "transformer"] .
   ceq poly(M:Module, OPT:QidList, _, _, _, _)
     = {nil, warning("POLY cannot transform a module that imports a module expression "
          + "with bound parameters; apply it to an instance.")}

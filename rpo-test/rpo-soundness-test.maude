@@ -48,3 +48,48 @@ make ALOOP-RPO is RPO[ALOOP] endm
 make KLOOP-RPO is RPO[KLOOP] endm
 red in RPO-TEST : checkRpo(upModule('ALOOP-RPO, true)) == false .
 red in RPO-TEST : upModule('KLOOP-RPO, true) :: Module == false .
+
+---- Identities. Each module loops because matching modulo the identity lets
+---- a variable take the unity's value: g(a) -> g(e) -> g(e) ... (IDLOOP),
+---- g(e, e) -> g(e, e) (IDLOOP2), s 0 -> s (0 + 0) = s 0 (NAT-ID-LOOP).
+---- The patterns decrease; the variants without the identity do not. NuITP's
+---- check rpo does not answer on IDLOOP and accepts IDLOOP2
+---- (transformers/bug-reports/nuitp-check-differences). RPO and checkRpo
+---- remove the identities first (ID-REMOVE): no order proves any of them.
+fmod IDLOOP is
+  sort S .
+  op e : -> S [ctor rpo 1] .
+  op a : -> S [ctor rpo 2] .
+  op _+_ : S S -> S [ctor assoc comm id: e rpo 3] .
+  op g : S -> S [rpo 4] .
+  eq g(X:S + Y:S) = g(Y) .
+endfm
+fmod IDLOOP2 is
+  sort S .
+  op e : -> S [ctor rpo 1] .
+  op a : -> S [ctor rpo 2] .
+  op _+_ : S S -> S [ctor assoc comm id: e rpo 3] .
+  op g : S S -> S [rpo 4] .
+  eq g(X:S + Y:S, Y) = g(Y, X) .
+endfm
+fmod NAT-ID-LOOP is
+  sorts NzNat Nat .
+  subsort NzNat < Nat .
+  op 0 : -> Nat [ctor rpo 1] .
+  op s_ : Nat -> NzNat [ctor rpo 2] .
+  op _+_ : Nat Nat -> Nat [assoc comm id: 0 rpo 3] .
+  op _+_ : NzNat Nat -> NzNat [ditto] .
+  eq s M:Nat + N:Nat = s (M + N) .
+endfm
+red in RPO-TEST : checkRpo(upModule('IDLOOP, true)) == false .
+red in RPO-TEST : checkRpo(upModule('IDLOOP2, true)) == false .
+red in RPO-TEST : checkRpo(upModule('NAT-ID-LOOP, true)) == false .
+---- IDLOOP and NAT-ID-LOOP: a variant with equal sides (g(Y) = g(Y),
+---- s M = s M) is contradicted, so no order. IDLOOP2: an order that leaves
+---- its two variants unproved (advisories), which checkRpo rejects.
+make IDLOOP-RPO is RPO[IDLOOP] endm
+make IDLOOP2-RPO is RPO[IDLOOP2] endm
+make NAT-ID-LOOP-RPO is RPO[NAT-ID-LOOP] endm
+red in RPO-TEST : upModule('IDLOOP-RPO, true) :: Module == false .
+red in RPO-TEST : checkRpo(upModule('IDLOOP2-RPO, true)) == false .
+red in RPO-TEST : upModule('NAT-ID-LOOP-RPO, true) :: Module == false .

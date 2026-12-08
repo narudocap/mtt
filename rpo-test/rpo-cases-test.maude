@@ -271,8 +271,11 @@ make RPC-GIVEN-RPO is RPO[RPC-GIVEN] endm
 red in RPO-TEST : checkRpo(upModule('RPC-GIVEN-RPO, true)) .
 red in RPO-CASES-TEST : nums('RPC-GIVEN-RPO, 'a) nums('RPC-GIVEN-RPO, 'h) nums('RPC-GIVEN-RPO, 'c) nums('RPC-GIVEN-RPO, 'f) == 0 3 1 2 .
 
----- 8. A unity (the identity of an associative operator) is numbered before
----- the constructors; the equations of len are judged by NuITP's AC-RPO.
+---- 8. An identity: RPO removes it first (ID-REMOVE), so the order is found
+---- and judged on len(nil) = 0, len(E L) = s len(L) and its variant
+---- len(E) = s len(nil). nil stays a unity (marked metadata "unity"),
+---- numbered before the constructors, and E:Elt > nil (a variable above a
+---- unity whose sort is not below the variable's) proves the variant.
 fmod RPC-UNITY is
   sorts Elt List Nat .
   subsort Elt < List .
@@ -469,7 +472,9 @@ fmod RPC-NAT-AC is
   op dist : Nat Nat -> Nat [comm] .
   ops half log pred : Nat -> Nat .
   vars M N : Nat .
-  eq s M + N = s (M + N) .
+  ---- Not s M + N = s (M + N): with id: 0, N := 0 gives s M = s M, which
+  ---- Maude rewrites forever (rpo-soundness-test.maude, NAT-ID-LOOP).
+  eq s M + s N = s s (M + N) .
   eq N * 0 = 0 .
   eq N * s M = N + (N * M) .
   eq 0 <= N = True .
@@ -509,7 +514,8 @@ red in RPO : rpoStatus(upModule('RPC-NAT-AC-RPO, true), rpoKey(upModule('RPC-NAT
 red in RPO : rpoStatus(upModule('RPC-NAT-AC-RPO, true), rpoKey(upModule('RPC-NAT-AC-RPO, true), op 'ack : 'Nat 'Nat -> 'Nat [none] .)) == 1 2 .
 red in RPO : rpoFailsBy(rpoNuitp, upModule('RPC-NAT-AC-RPO, true)) == (ceq 'pred['N:Nat] = 'M:Nat if 's_['M:Nat] := 'N:Nat [none] .) .
 red in RPO-CASES-TEST : msgs(result('RPC-NAT-AC))
-  == advisory("RPO: 1 conditional equation(s) with variables bound by matching conditions were unraveled (UNRAVEL) before searching for the order, which is judged on the unraveled equations; their fresh operators are not in the result, and get the numbers U1-RPC-NAT-AC 9") .
+  == advisory("RPO: the identities were removed (ID-REMOVE) before searching for the order, which is judged on that module, with the identity equations and the variants of the equations: the order proves the termination of the module modulo its identities. The equations named below may be those variants.")
+     advisory("RPO: 1 conditional equation(s) with variables bound by matching conditions were unraveled (UNRAVEL) before searching for the order, which is judged on the unraveled equations; their fresh operators are not in the result, and get the numbers U1-RPC-NAT-AC 9") .
 
 ---- 17. Rejected inputs: no order, a warning for each kind of problem.
 ---- An equation whose left side is a variable.

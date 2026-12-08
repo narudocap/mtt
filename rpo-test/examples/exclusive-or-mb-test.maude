@@ -5,9 +5,9 @@ load src/exclusive-or-mb.maude
 load ../../rpo.maude
 load ../rpo-test-lib.maude
 
----- No order: the module is outside what RPO handles (built-in operators with
----- arguments, owise equations, memberships, or a variable left side); the make fails.
 make EXCLUSIVE-OR-MB-RPO is RPO[EXCLUSIVE-OR-MB] endm
-red in RPO-TEST : (upModule('EXCLUSIVE-OR-MB-RPO, true) :: Module) == false .
+---- NuITP's check cannot compare some terms here (they only have a kind); RPO's checker decides.
+red in RPO : rpoFailsBy(rpoNuitp, upModule('EXCLUSIVE-OR-MB-RPO, true)) == none .
+red in RPO-TEST : sameExceptRpo(upModule('EXCLUSIVE-OR-MB, true), upModule('EXCLUSIVE-OR-MB-RPO, true)) .
 
 quit

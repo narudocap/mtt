@@ -33,7 +33,7 @@
 ---- equations or rules whose left side is a single variable. Equations with
 ---- owise are fine.
 
-fmod ID-REMOVE is
+fmod ID-REMOVE-CORE is
   inc MODULE-TRANSFORMER .
   pr CONVERSION .
   pr EXT-BOOL .
@@ -228,24 +228,24 @@ fmod ID-REMOVE is
   ---- Module setters / adders (FM-UNIT, fmod/mod only)
   ------------------------------------------------------------------------------
 
-  op setOps : Module OpDeclSet -> Module .
-  eq setOps(fmod H is IL sorts SS . SSDS _ MAS EqS endfm, ODS')
+  op idrSetOps : Module OpDeclSet -> Module .
+  eq idrSetOps(fmod H is IL sorts SS . SSDS _ MAS EqS endfm, ODS')
     = fmod H is IL sorts SS . SSDS ODS' MAS EqS endfm .
-  eq setOps(mod H is IL sorts SS . SSDS _ MAS EqS RlS endm, ODS')
+  eq idrSetOps(mod H is IL sorts SS . SSDS _ MAS EqS RlS endm, ODS')
     = mod H is IL sorts SS . SSDS ODS' MAS EqS RlS endm .
-  eq setOps(fth H is IL sorts SS . SSDS _ MAS EqS endfth, ODS')
+  eq idrSetOps(fth H is IL sorts SS . SSDS _ MAS EqS endfth, ODS')
     = fth H is IL sorts SS . SSDS ODS' MAS EqS endfth .
-  eq setOps(th H is IL sorts SS . SSDS _ MAS EqS RlS endth, ODS')
+  eq idrSetOps(th H is IL sorts SS . SSDS _ MAS EqS RlS endth, ODS')
     = th H is IL sorts SS . SSDS ODS' MAS EqS RlS endth .
 
-  op setEqs : Module EquationSet -> Module .
-  eq setEqs(fmod H is IL sorts SS . SSDS OPDS MAS _ endfm, EqS')
+  op idrSetEqs : Module EquationSet -> Module .
+  eq idrSetEqs(fmod H is IL sorts SS . SSDS OPDS MAS _ endfm, EqS')
     = fmod H is IL sorts SS . SSDS OPDS MAS EqS' endfm .
-  eq setEqs(mod H is IL sorts SS . SSDS OPDS MAS _ RlS endm, EqS')
+  eq idrSetEqs(mod H is IL sorts SS . SSDS OPDS MAS _ RlS endm, EqS')
     = mod H is IL sorts SS . SSDS OPDS MAS EqS' RlS endm .
-  eq setEqs(fth H is IL sorts SS . SSDS OPDS MAS _ endfth, EqS')
+  eq idrSetEqs(fth H is IL sorts SS . SSDS OPDS MAS _ endfth, EqS')
     = fth H is IL sorts SS . SSDS OPDS MAS EqS' endfth .
-  eq setEqs(th H is IL sorts SS . SSDS OPDS MAS _ RlS endth, EqS')
+  eq idrSetEqs(th H is IL sorts SS . SSDS OPDS MAS _ RlS endth, EqS')
     = th H is IL sorts SS . SSDS OPDS MAS EqS' RlS endth .
 
   op setRls : Module RuleSet -> Module .
@@ -284,17 +284,17 @@ fmod ID-REMOVE is
     = th H is IL' sorts SS . SSDS OPDS MAS EqS RlS endth .
 
   op addOps : OpDeclSet Module -> Module .
-  eq addOps(ODS, M) = setOps(M, ODS getOps(M)) .
+  eq addOps(ODS, M) = idrSetOps(M, ODS getOps(M)) .
 
   op addSorts : SortSet Module -> Module .
   eq addSorts(SS, M) = setSorts(M, (SS ; getSorts(M))) .
 
   op addEqs : EquationSet Module -> Module .
-  eq addEqs(EqS, M) = setEqs(M, EqS getEqs(M)) .
+  eq addEqs(EqS, M) = idrSetEqs(M, EqS getEqs(M)) .
 
-  op _in_ : Attr AttrSet -> Bool .
-  eq At in At _ = true .
-  eq At in AtS = false [owise] .
+  op _idrIn_ : Attr AttrSet -> Bool .
+  eq At idrIn At _ = true .
+  eq At idrIn AtS = false [owise] .
 
   ------------------------------------------------------------------------------
   ---- Input checks (FM CHECK-INPUT-MODULE)
@@ -474,8 +474,8 @@ fmod ID-REMOVE is
   eq makeIdsTuplingModule(M, M') = addTupling(M, makeIdsModule(M')) .
 
   eq makeIdsModule(M)
-    = setEqs(
-        setOps(
+    = idrSetEqs(
+        idrSetOps(
           setRls(M, none),
           removeIds(getOps(M))),
         idEqs(M, getOps(M))) .
@@ -492,7 +492,7 @@ fmod ID-REMOVE is
   op idEqs : Module OpDeclSet -> EquationSet .
   eq idEqs(M, op F : Tp _ -> _ [left-id(T) AtS] . ODS)
     = (eq F[T, kindVar(M, Tp, 'X)] = kindVar(M, Tp, 'X) [variant] .)
-      if assoc in AtS and not comm in AtS
+      if assoc idrIn AtS and not comm idrIn AtS
       then (eq F[kindVar(M, Tp, 'X), F[T, kindVar(M, Tp, 'Y)]]
               = F[kindVar(M, Tp, 'X), kindVar(M, Tp, 'Y)]
               [variant] .)
@@ -501,7 +501,7 @@ fmod ID-REMOVE is
       idEqs(M, ODS) .
   eq idEqs(M, op F : Tp _ -> _ [right-id(T) AtS] . ODS)
     = (eq F[kindVar(M, Tp, 'X), T] = kindVar(M, Tp, 'X) [variant] .)
-      if assoc in AtS and not comm in AtS
+      if assoc idrIn AtS and not comm idrIn AtS
       then (eq F[F[kindVar(M, Tp, 'X), T], kindVar(M, Tp, 'Y)]
               = F[kindVar(M, Tp, 'X), kindVar(M, Tp, 'Y)]
               [variant] .)
@@ -509,12 +509,12 @@ fmod ID-REMOVE is
       fi
       idEqs(M, ODS) .
   eq idEqs(M, op F : Tp _ -> _ [id(T) AtS] . ODS)
-    = if comm in AtS
+    = if comm idrIn AtS
       then (eq F[T, kindVar(M, Tp, 'X)] = kindVar(M, Tp, 'X) [variant] .)
       else (eq F[kindVar(M, Tp, 'X), T] = kindVar(M, Tp, 'X) [variant] .)
            (eq F[T, kindVar(M, Tp, 'X)] = kindVar(M, Tp, 'X) [variant] .)
       fi
-      if assoc in AtS and not comm in AtS
+      if assoc idrIn AtS and not comm idrIn AtS
       then (eq F[kindVar(M, Tp, 'X), F[T, kindVar(M, Tp, 'Y)]]
               = F[kindVar(M, Tp, 'X), kindVar(M, Tp, 'Y)]
               [variant] .)
@@ -611,7 +611,7 @@ fmod ID-REMOVE is
   ceq $moreGeneralEqs(M, M', Eq EqS, Eq Eq' EqS')
     = $moreGeneralEqs(M, M', EqS, Eq' EqS')
     if $moreGeneral(M', Eq', Eq) .
-  eq $moreGeneralEqs(M, M', EqS, EqS') = setEqs(M, EqS') [owise] .
+  eq $moreGeneralEqs(M, M', EqS, EqS') = idrSetEqs(M, EqS') [owise] .
 
   ceq $moreGeneralRls(M, M', Rl RlS, Rl Rl' RlS')
     = $moreGeneralRls(M, M', RlS, Rl' RlS')
@@ -675,6 +675,17 @@ fmod ID-REMOVE is
                 fi
            fi
       fi .
+
+endfm
+
+---- The transformer; RPO imports ID-REMOVE-CORE (rpo.maude, rpoId).
+fmod ID-REMOVE is
+  pr ID-REMOVE-CORE .
+
+  vars M M' : Module .
+  var  OPT : QidList .
+  var  Msgs : SystemMsgList .
+  var  IL : ImportList .
 
   ------------------------------------------------------------------------------
   ---- Transformer entry (module expression ID-REMOVE, no options).

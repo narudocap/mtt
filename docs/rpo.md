@@ -9,7 +9,8 @@ additions, so NuITP's `check rpo` accepts the result.
 
 ## Running it
 
-Load {src}`rpo.maude` (it loads `unravel.maude` and `mb2os.maude`), then the
+Load {src}`rpo.maude` (it loads `unravel.maude`, `mb2os.maude` and
+`id-remove.maude`), then the
 module, and apply the transformer:
 
 ```maude
@@ -46,7 +47,7 @@ An order, some equations not proved
 
   ```
   Advisory: RPO: the order does not prove this equation decreasing (l > r),
-      and does not contradict it (r > l); other methods may prove it:
+      and does not contradict it (r >= l); other methods may prove it:
   Advisory:   [comm-f] f(X:S, Y:S) = f(Y:S, X:S)
   ```
 
@@ -56,12 +57,41 @@ No order
 
   ```
   Warning: RPO: no order given: the best order found contradicts this
-      equation (r > l, or a condition above l), which no extension of
+      equation (r >= l, or a condition side >= l), which no extension of
       it can orient:
   Advisory:   [ren] r(n(X:S)) = n(r(sw(X:S)))
   ```
 
-Other advisories say when memberships were replaced by predicates (`MB2OS`),
+## Identities
+
+An RPO cannot handle identity attributes (`id:`, `left-id:`, `right-id:`):
+with `f(X, e) = X` modulo the identity and `f(X, e) > X` by the subterm
+property, no RPO is compatible with them (Rubio's AC-RPO handles
+associativity and commutativity only). So when the module has identities,
+`RPO` first applies `ID-REMOVE` (see {doc}`transformers`), as MTT always did: the
+order is searched for, and judged, on the identity equations and the
+variants of the equations, and then written into `M`, which keeps its
+identities. A module without identities, or one already transformed by
+`ID-REMOVE`, is not touched (the test is a scan of the attributes).
+
+The identity elements stay *unities* in that module, below every other
+operator, as in NuITP. A variable is above a unity whose sort is not below the
+variable's: the variant `len(E) = s len(nil)` of `len(E L) = s len(L)` (with
+`__` associative with identity `nil`, and `E` an element) needs `E > nil`,
+which holds for every element `E` can be. This comparison is only valid for
+ground instances, so when it is used, the result proves termination on ground
+terms, which is what a functional module and NuITP need. The MTT report gives
+the definition and its justification.
+
+The variants are what Maude really rewrites with. With `op _+_ [assoc comm
+id: 0]`, the equation `s M + N = s (M + N)` also applies to `s M` itself
+(`N := 0`), giving `s M = s M`: Maude rewrites `s 0` forever. An equation with
+equal sides counts as contradicted, so `RPO` gives no order; the usual
+definition `s M + s N = s s (M + N)` has no such variant.
+
+Other advisories say when the identities were removed (`ID-REMOVE`; the
+equations they name may be variants), when memberships were replaced by
+predicates (`MB2OS`),
 when conditional equations were unraveled (`UNRAVEL`), and when the order
 makes some operators equivalent (equal numbers, only when that proves more
 equations than every total precedence); warnings say why a module is not
@@ -126,5 +156,6 @@ A different numbering, also a proof: the solver's model fixes the order, not
 
 It prints the number of equations, those not proved and contradicted, the
 advisories, the solver calls and the order; `--out` writes a Maude file that
-rebuilds the result without the solver. With `--order pref` (the default) the
-order is `RPO`'s.
+rebuilds the result without the solver. Like `RPO[M]`, it applies `MB2OS`,
+`ID-REMOVE` and `UNRAVEL` first, when the module needs them, and gives the
+same advisories. With `--order pref` (the default) the order is `RPO`'s.
