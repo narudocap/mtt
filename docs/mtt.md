@@ -112,6 +112,11 @@ MTT 2.0: SWAP-REN in examples/external/swap-ren.maude
 answer: YES: the equations of SWAP-REN terminate (proved by poly-rpo)
 ```
 
+{src}`examples/nat-id-loop.maude` is a module whose equations do not
+terminate (`s M + N = s (M + N)` with `0` the identity of `_+_` rewrites `s 0`
+to itself): every step fails, `rpo` with a warning naming the variant
+`s M = s M`, and the answer is `UNKNOWN`. No step proves non-termination.
+
 Each step ends with one status:
 
 | Status | Meaning |
