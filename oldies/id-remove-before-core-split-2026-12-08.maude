@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude id-remove.maude
+---- env -u MAUDE_LIB $MAUDE id-remove.maude
 ---- ID-REMOVE[M]: remove the identity attributes (id:, left-id:, right-id:)
 ---- from the operators of M, keeping what M computes. No options.
 ---- Usage: make N is ID-REMOVE[M] endm
