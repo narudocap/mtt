@@ -64,6 +64,17 @@ and `RPO` gets the rest.
         [--shape linear|nonlinear] [--min auto|N] [--max K] [--timeout S]
         [--solver z3|yices|cvc5] [--json]
 
+As `RPO[M]`, `poly.py` first replaces memberships by membership predicates
+(`MB2OS`) and then removes identity attributes (`ID-REMOVE`), when the module
+has them (`steps` in its result): the interpretation is searched for, and
+judged, on the identity equations (`f(e, X) = X`) and the variants of the
+equations, which Maude rewrites with, and proves the termination of the
+module modulo its identities. Interpreting the identities directly
+(`[f](e, x) = x`) would force `[e] = 0` and no constant part in `[f]`: it
+proves almost nothing (on the test modules with identities, none of the
+equations that `ID-REMOVE` lets it prove), and the RPO of `POLY+RPO` does
+not handle identities.
+
 :::{note}
 There is no time limit per solver call inside Maude: MCSAT does not stop at
 the limit of a call. On hard problems, `POLY[M]` may run for a long time;

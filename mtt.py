@@ -19,9 +19,10 @@ the previous ones did not prove the module:
                 MB2OS (memberships), UNRAVEL (matching conditions) and
                 ID-REMOVE (identities) itself, when needed
   2. poly       poly.py --mode poly: a linear polynomial interpretation;
-                on MB2OS[M] when M has memberships
+                it applies MB2OS (memberships) and ID-REMOVE (identities)
+                itself, as RPO does
   3. poly-rpo   poly.py --mode poly-rpo: interpretations remove equations,
-                RPO proves the rest; on MB2OS[M] too
+                RPO proves the rest; the same transformations
   4. external   backends/termination.py: ID-REMOVE, MB2OS, OS2U and, with
                 conditions and axioms together, UNRAVEL(all); then AProVE
                 and MU-TERM in parallel, the first YES or NO wins
@@ -53,6 +54,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import mttenv                                         # noqa: E402
+from mttload import loadable                          # noqa: E402
 
 METHODS = ['rpo', 'poly', 'poly-rpo', 'external']
 EXIT = {'YES': 0, 'UNKNOWN': 1, 'UNSUPPORTED': 2, 'ERROR': 3}
@@ -145,24 +147,6 @@ def stage(name, status, summary, t0, **details):
 # ---------------------------------------------------------------------------
 # 0. Analysis
 # ---------------------------------------------------------------------------
-
-def prepare(file, work):
-    """A copy of file that the steps can load and then go on: without
-    quit commands, and with the paths of its load commands absolute (they
-    are relative to the folder of file)."""
-    base = pathlib.Path(file).parent
-    lines = []
-    for line in pathlib.Path(file).read_text().splitlines():
-        if re.fullmatch(r'\s*(quit|q)\s*\.?\s*', line):
-            continue
-        m = re.match(r'(\s*)(s?load)\s+(\S+)(.*)$', line)
-        if m and not m.group(3).startswith(('/', '~')):
-            line = '%s%s %s%s' % (m.group(1), m.group(2), (base / m.group(3)).resolve(), m.group(4))
-        lines.append(line)
-    out = pathlib.Path(work) / ('mtt-' + pathlib.Path(file).name)
-    out.write_text('\n'.join(lines) + '\n')
-    return str(out)
-
 
 CHECK_MODULE = """
 fmod MTT-CHECK is
@@ -350,40 +334,22 @@ def python_with_maude_se():
     return py, None
 
 
-def poly_input(mode, file, module, feats, work):
-    """The file, module and module expression poly.py gets: MB2OS[M] when M
-    has memberships (poly.py only takes order-sorted modules); for
-    poly-rpo, ID-REMOVE[M] (then MB2OS) when M has identities, as RPO[M]
-    does: the RPO of poly-rpo (rpoSearch) does not remove them itself, and
-    would judge M without the variants that Maude rewrites with."""
-    steps = (['ID-REMOVE'] if mode == 'poly-rpo' and feats['identities'] else []) + \
-            (['MB2OS'] if feats['memberships'] else [])
-    if not steps:
-        return file, module, module
-    lines = ['load %s' % (ROOT / 'id-remove.maude'), 'load %s' % (ROOT / 'mb2os.maude'), 'load %s' % file]
-    cur, expr = module, module
-    for k, step in enumerate(steps):
-        name = result_name(module, 'MTT%d' % k)
-        lines.append('make %s is %s[%s] endm' % (name, step, cur))
-        cur, expr = name, '%s[%s]' % (step, expr)
-    f = pathlib.Path(work) / ('mtt-%s-input.maude' % mode)
-    f.write_text('\n'.join(lines) + '\n')
-    return str(f), cur, expr
-
-
 def step_poly(mode, file, module, feats, timeout, out_dir, work, python, call_timeout):
     t0 = time.time()
-    pfile, pmod, expr = poly_input(mode, file, module, feats, work)
-    cmd = [python, str(ROOT / 'poly' / 'poly.py'), pfile, pmod, '--mode', mode, '--json',
+    cmd = [python, str(ROOT / 'poly' / 'poly.py'), file, module, '--mode', mode, '--json',
            '--timeout', str(call_timeout)]
     code, out, timed_out = run(cmd, timeout, cwd=str(ROOT / 'poly'))
-    details = {'input': expr}
+    details = {}
     if timed_out:
         return stage(mode, 'timeout', 'no answer in %s s' % timeout, t0, **details)
     res = last_json(out)
     if res is None:
         return stage(mode, 'error', 'poly.py failed', t0, output=tail(out), **details)
     details['result'] = res
+    expr = module                         # poly.py applies MB2OS and ID-REMOVE, as RPO does
+    for step in res.get('steps', []):
+        expr = '%s[%s]' % (step, expr)
+    details['input'] = expr
     if 'unsupported' in res:
         return stage(mode, 'not-applicable', ' '.join(maude_strings(res['unsupported'])) or res['unsupported'],
                      t0, **details)
@@ -487,7 +453,7 @@ def mtt(file, module, methods=METHODS, timeout=60, tools=None, innermost=False, 
     if out_dir:
         pathlib.Path(out_dir).mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='mtt-') as work:
-        chain(prepare(file, work), module, methods, timeout, tools, innermost, run_all, out_dir,
+        chain(loadable(file), module, methods, timeout, tools, innermost, run_all, out_dir,
               poly_call_timeout, work, res, add, t0)
     res['seconds'] = round(time.time() - t0, 2)
     return res

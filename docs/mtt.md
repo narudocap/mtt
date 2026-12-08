@@ -7,6 +7,12 @@ stops at the first that proves that the equations terminate:
 
     python3 mtt.py FILE MODULE
 
+`FILE` is loaded as Maude loads it, with the files it loads. A `quit` in it
+(or in a file it loads) would end the Maude sessions of the steps, so the
+steps load the file up to that `quit`, which is what Maude reads of it
+({src}`mttload.py`); the same holds for `poly.py`, `se-rpo.py` and
+`termination.py`.
+
 The file is loaded as Maude loads it (its `load` commands too); a `quit` at
 its end is ignored.
 
@@ -23,10 +29,11 @@ its end is ignored.
    (1) rpo       RPO[M]                        --proved--> YES (an RPO, for NuITP)
                  (MB2OS, UNRAVEL, ID-REMOVE inside, when needed)
                        | not proved
-   (2) poly      poly.py on M, or MB2OS[M]     --proved--> YES (an interpretation, for MTA)
+   (2) poly      poly.py                       --proved--> YES (an interpretation, for MTA)
+                 (MB2OS, ID-REMOVE inside, when needed)
                        | not proved
-   (3) poly-rpo  poly.py --mode poly-rpo on M, --proved--> YES (interpretations, then an RPO)
-                 ID-REMOVE[M] and/or MB2OS[M]
+   (3) poly-rpo  poly.py --mode poly-rpo       --proved--> YES (interpretations, then an RPO)
+                 (MB2OS, ID-REMOVE inside, when needed)
                        | not proved
    (4) external  termination.py: ID-REMOVE?, MB2OS?, OS2U,
                  then UNRAVEL(all) with conditions and axioms together,

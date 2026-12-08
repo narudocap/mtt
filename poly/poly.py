@@ -47,11 +47,15 @@ Modes:
             above; the subterm property needed for them is RPO's (and every
             [f] is weakly monotone, so f(..x..) >= x for all of them).
 
-The module must be in RPO's fragment (rpoSupported). Identities (id:,
-left-id:, right-id:) are interpreted over all the naturals (b = 0), with
-[f](e, x) = x as constraints; with conditional equations too, POLY alone
-cannot prove the module (identity and subterm property conflict at 0), and
-POLY+RPO takes the subterm property from RPO.
+As RPO[M] does, a module with memberships is first given MB2OS, and then
+one with identities (id:, left-id:, right-id:) ID-REMOVE: the interpretation
+is searched for, and judged, on the identity equations (f(e, X) = X) and the
+variants of the equations, which Maude rewrites with; it proves the
+termination of the module modulo its identities ('steps' in the result).
+Interpreting the identities directly ([f](e, x) = x, which forces [e] = 0
+and no constant part in [f]) is sound but proves almost nothing; and the RPO
+of POLY+RPO (rpoSearch) does not handle identities. The resulting module
+must be in RPO's fragment (rpoSupported).
 
 Documented in the MTT 2.0 report, repository mtt-docs (Sections "Polynomial
 interpretations" to "Implementation of POLY", and the comparison on the TPDB).
@@ -61,6 +65,7 @@ import os, re, subprocess, sys, time, json, pathlib, itertools
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import mttenv                                       # MAUDE: env, mtt.env, PATH
+from mttload import loadable                        # the user's file, without its quit
 EXP_MAUDE = mttenv.maude()
 SENTINEL = "'POLY-SENTINEL"
 
@@ -741,9 +746,28 @@ def poly(file, module, mode='poly', shape='linear', fixed_min=None, maxc=None, t
     own = exp is None
     exp = exp or ExpMaude()
     try:
-        exp.run('load %s\nload %s' % (HERE / 'poly.maude', file))
-        M = "upModule('%s, true)" % module
+        exp.run('load %s\nload %s' % (HERE / 'poly.maude', loadable(file)))
         res = {'module': module, 'mode': mode, 'shape': shape}
+        # as RPO[M]: memberships replaced by predicates (MB2OS), then
+        # identities removed (ID-REMOVE), so that the interpretation is
+        # searched for, and judged, on the identity equations and the
+        # variants of the equations, which Maude rewrites with
+        cur, res['steps'] = module, []
+        if exp.red("mbHas(upModule('%s, true))" % cur) in ('true', '(true).Bool'):
+            out = exp.run('make POLY-INPUT-MB2OS is MB2OS[%s] endm' % cur)
+            if 'Warning' in out:
+                res['unsupported'] = 'MB2OS: ' + out.strip()[-500:]
+                return res
+            cur = 'POLY-INPUT-MB2OS'
+            res['steps'].append('MB2OS')
+        if has_identities(exp.string("polyOps(upModule('%s, true))" % cur)):
+            out = exp.run('make POLY-INPUT-ID-REMOVE is ID-REMOVE[%s] endm' % cur)
+            if 'Warning' in out:
+                res['unsupported'] = 'ID-REMOVE: ' + out.strip()[-500:]
+                return res
+            cur = 'POLY-INPUT-ID-REMOVE'
+            res['steps'].append('ID-REMOVE')
+        M = "upModule('%s, true)" % cur
         if exp.red('rpoSupported(%s)' % M) not in ('true', '(true).Bool'):
             res['unsupported'] = exp.red('rpoUnsupportedMsg(%s)' % M)[:500]
             return res
@@ -828,6 +852,12 @@ def poly(file, module, mode='poly', shape='linear', fixed_min=None, maxc=None, t
     finally:
         if own:
             exp.close()
+
+
+def has_identities(ops):
+    """Whether some operator of polyOps' string has an identity (a flag
+    that is a list: the identity term)."""
+    return any(isinstance(fl, list) for tree, _ in sexprs(ops) for fl in tree[3:])
 
 
 def deep(f, *a, **kw):
