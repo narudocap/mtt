@@ -45,6 +45,7 @@ MT = HERE.parent
 sys.path.insert(0, str(MT / 'poly'))
 sys.path.insert(0, str(MT))
 import mttenv                                       # APROVE_JAR, JAVA, YICES2
+from mttload import loadable                        # the user's file, without its quit
 import poly                                         # ExpMaude, sexprs, term
 
 APROVE = mttenv.get('APROVE_JAR')                   # checked with release master_2026_02_15
@@ -382,7 +383,7 @@ def termination(file, module, tools=('aprove',), timeout=60, keep=None, innermos
     try:
         exp.run('load %s\nload %s\nload %s\nload %s\nload %s' % (
             HERE / 'tpdb.maude', MT / 'id-remove.maude', MT / 'mb2os.maude',
-            MT / 'os2u.maude', file))
+            MT / 'os2u.maude', loadable(file)))
         exp.run('fmod TERMINATION-DRIVER is pr TPDB-OUT . pr OS2U . pr MB2OS-CORE . endfm')
         res = {'module': module, 'tools': list(tools)}
         last, res['steps'] = transform(exp, module)

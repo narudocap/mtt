@@ -28,6 +28,7 @@ import os, re, subprocess, sys, time, pathlib
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import mttenv                                       # MAUDE: env, mtt.env, PATH
+from mttload import loadable                        # the user's file, without its quit
 EXP_MAUDE = mttenv.maude()
 SENTINEL = "'SE-RPO-SENTINEL"
 SMT_ROUNDS = 10
@@ -373,7 +374,7 @@ def se_rpo(file, module, rounds=SMT_ROUNDS, verbose=False, exp=None, se=None, so
         exp.files = set()
     for f in ([file] if isinstance(file, str) else file):
         if f not in exp.files:
-            out = exp.run('load %s' % f)
+            out = exp.run('load %s' % loadable(f))
             exp.files.add(f)
             bad = [l for l in out.splitlines() if l.startswith('Warning')]
             if bad and verbose:
@@ -460,6 +461,14 @@ def se_rpo(file, module, rounds=SMT_ROUNDS, verbose=False, exp=None, se=None, so
 
 
 def write_result(path, file, module, model):
+    files = []
+    for k, f in enumerate([file] if isinstance(file, str) else file):
+        g = loadable(f)
+        if g != f:              # f quits: its loadable copy, kept next to the result
+            g2 = pathlib.Path(path).with_name('%s.input%d.maude' % (pathlib.Path(path).stem, k))
+            g2.write_text(pathlib.Path(g).read_text())
+            g = str(g2)
+        files.append(g)
     pathlib.Path(path).write_text(
         '---- env -u MAUDE_LIB %s %s\n'
         '---- The result of SE-RPO on %s (written by se-rpo.py): the model of the\n'
@@ -471,7 +480,7 @@ def write_result(path, file, module, model):
         '  op seStructuredResult : -> Module [memo] .\n'
         "  eq seStructuredResult = seStructured(upModule('%s, false), seResult) .\n"
         'endfm\n' % (EXP_MAUDE, path, module, HERE / 'se-rpo.maude',
-                     '\n'.join('load ' + f for f in ([file] if isinstance(file, str) else file)),
+                     '\n'.join('load ' + f for f in files),
                      module, model, module))
 
 
