@@ -3,9 +3,9 @@
 MTT proves that the equations of a Maude functional module terminate. Version
 2.0 is a reimplementation of the ideas of [MTT 1.5](http://www.lcc.uma.es/~duran/MTT/)
 (Durán, Lucas, Meseguer, IJCAR 2008) as Maude **module transformers**, with
-Python drivers and one entry point, `mtt.py`. Where MTT 1.5 only transformed the module and asked an external
-tool, MTT 2.0 first tries to *find* an order itself, and writes it into the
-module:
+Python drivers and one entry point, `mtt.py`. Where MTT 1.5 only transformed
+the module and asked an external tool, MTT 2.0 first tries to *find* an order
+itself, and writes it into the module:
 
 | Tool | What it gives | Who can use the result |
 |---|---|---|
@@ -19,12 +19,24 @@ equations (also with matching conditions) and associativity, commutativity
 and identity axioms. Out of scope: `owise` equations and built-in operators
 with arguments.
 
-## Quick start
+## Installing and running it
+
+1. Get a Maude with module transformers (see Requirements below), and
+   Python 3.
+2. Clone this repository; nothing needs building.
+3. For `POLY` and `POLY+RPO`:
+   `python3 -m venv poly/.venv && poly/.venv/bin/pip install maude-se z3-solver`.
+4. For the external tools, optionally: AProVE (`aprove.jar`, Java, Yices 2)
+   and MU-TERM (Docker). `docs/installation.md` says where to get them.
+5. Say where the programs are: `cp mtt.env.example mtt.env`, and edit it
+   (at least `MAUDE`; `APROVE_JAR` for AProVE). Environment variables of the
+   same names work too, and programs on the `PATH` are found by themselves.
+6. Check, and run:
 
 ```
-cp mtt.env.example mtt.env          # set MAUDE, and APROVE_JAR if you have AProVE
-python3 mtt.py --check              # what is installed
+python3 mtt.py --check              # what is found, with versions
 python3 mtt.py examples/rpo/even-odd.maude EVEN-ODD
+./run-tests.sh                      # the test suites (Maude only)
 ```
 
 `mtt.py` is the entry point: it checks that the module is in scope, then
@@ -49,7 +61,7 @@ may load another prelude and the transformers fail.
 | For | Needs |
 |---|---|
 | `mtt.py`, `RPO`, `ID-REMOVE`, `MB2OS`, `OS2U`, `UNRAVEL` | Python 3; a Maude with module transformers (a development build: checked with that of 2026-11-23) |
-| `POLY`, `POLY+RPO` (`poly.py`), `se-rpo.py` | Python 3 with `maude-se` (`python3 -m venv poly/.venv && poly/.venv/bin/pip install maude-se`) |
+| `POLY`, `POLY+RPO` (`poly.py`), `se-rpo.py` | Python 3 with `maude-se` (`python3 -m venv poly/.venv && poly/.venv/bin/pip install maude-se z3-solver`) |
 | AProVE | Java and `aprove.jar` (release `master_2026_02_15` from aprove-developers/aprove-releases on GitHub), set in `APROVE_JAR`; Yices 2 for its SMT problems |
 | MU-TERM | Docker (on macOS, Colima) and the image `raulgut/muterm-image:term-comp2025` |
 | `SE-RPO[M]`, `POLY[M]` in Maude | a Maude with Maude-SE: build it from `se-rpo/maude-se/` |
@@ -77,6 +89,7 @@ and which versions have been checked.
 ## Documentation
 
 The user documentation, with how to run each tool, its options, its outputs
-and the examples, is in `docs/` (build it with `docs/build.sh`, open
-`docs/_build/html/index.html`). The report on how the tools work, and the
-experiments on the TPDB, are in the repository `mtt-docs`.
+and the examples, is in `docs/`, as Markdown pages: start with
+`docs/installation.md`, `docs/getting-started.md` and `docs/mtt.md`. To read
+it as HTML, build it with `docs/build.sh` and open
+`docs/_build/html/index.html`.

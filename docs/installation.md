@@ -14,7 +14,7 @@ below), tell MTT where the programs are, and check:
 | Part | Needs | Without it |
 |---|---|---|
 | `mtt.py`, `RPO[M]`, the transformers | Maude with module transformers; Python 3 | nothing runs |
-| `POLY`, `POLY+RPO` (`poly.py`) | Python 3 with `maude-se` (and its Z3) | `mtt.py` skips them |
+| `POLY`, `POLY+RPO` (`poly.py`) | Python 3 with `maude-se` and `z3-solver` | `mtt.py` skips them |
 | AProVE (`termination.py`) | Java, `aprove.jar`, Yices 2 | `mtt.py` uses MU-TERM only, or no external tool |
 | MU-TERM (`termination.py`) | Docker (on macOS: Colima) and MU-TERM's image | `mtt.py` uses AProVE only, or no external tool |
 | `SE-RPO[M]`, `POLY[M]` in Maude | a Maude built with Maude-SE | only their examples and `run-tests.sh --se` need it |
@@ -66,12 +66,13 @@ examples of `SE-RPO[M]` and `POLY[M]` and `run-tests.sh --se` need it:
 ## Python
 
 Python 3 runs `mtt.py`, `termination.py` and the checks;
-`poly.py` and `se-rpo.py` also need the package
-[`maude-se`](https://github.com/maude-se/maude-se), which brings Z3. Make a
-virtualenv in `poly/`, where `mtt.py` looks for it:
+`poly.py` and `se-rpo.py` also need the packages
+[`maude-se`](https://github.com/maude-se/maude-se) and `z3-solver` (Z3's
+Python bindings; `maude-se` does not install them). Make a virtualenv in
+`poly/`, where `mtt.py` looks for it:
 
     python3 -m venv poly/.venv
-    poly/.venv/bin/pip install maude-se
+    poly/.venv/bin/pip install maude-se z3-solver
 
 `poly.py --solver yices` also needs the `yices` package with a `libyices`
 built with MCSAT, and `--solver cvc5` the `cvc5` package; the default, Z3,
@@ -123,7 +124,7 @@ MTT 2.0 has been run and tested with these versions; others may work.
 | Maude with module transformers | development build of 2026-11-23 (`maude --version`: `git-a47ee0`), macOS arm64 |
 | Maude with Maude-SE | `alpha166+se`, built with {src}`se-rpo/maude-se/` (Maude-SE 0.0.4) |
 | Python | 3.12.12 |
-| `maude-se` / `z3-solver` | 0.0.4 / 4.13.0.0 (also `yices` 1.1.6, `cvc5` 1.4.0 for `poly.py --solver`) |
+| `maude-se` / `z3-solver` | 0.0.4 / 4.13.0.0 and 5.5.0.0 (also `yices` 1.1.6, `cvc5` 1.4.0 for `poly.py --solver`) |
 | AProVE | release `master_2026_02_15`, on OpenJDK 23.0.1 |
 | Yices 2 | 2.7.0 (for the shim) |
 | MU-TERM | image `raulgut/muterm-image:term-comp2025` (MU-TERM 5.0) |

@@ -330,7 +330,7 @@ def python_with_maude_se():
         return None, 'no Python with maude-se: set MTT_PYTHON, or create poly/.venv (see the installation)'
     code, out, timed_out = run([py, '-c', 'import maudeSE, z3'], 60)
     if code != 0:
-        return None, '%s cannot import maudeSE and z3: pip install maude-se' % py
+        return None, '%s cannot import maudeSE and z3: pip install maude-se z3-solver' % py
     return py, None
 
 
