@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""A `yices` with Yices 1's command line, for AProVE, run by Yices 2
+(YICES2, or the yices on the PATH after this folder). AProVE calls `yices -e FILE` with a problem in
+Yices 1's language and parses Yices 1's answer (sat/unsat/unknown, then the
+model as (= x v) lines). Yices 2 reads almost the same language; the
+differences handled here: the type nat (int with x >= 0, also at every
+application of a function into nat), and the model (Yices 2 prints
+functions in blocks). `-d` (DIMACS) is not handled: it fails as before, and
+AProVE falls back on its own SAT solver. Not a general Yices 1 emulator.
+"""
+import os, re, shutil, subprocess, sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+YICES2 = os.environ.get('YICES2') or shutil.which(
+    'yices', path=os.pathsep.join(p for p in os.environ.get('PATH', '').split(os.pathsep)
+                                  if p and os.path.realpath(p) != HERE))
+
+def fail(msg):
+    sys.stderr.write('yices1-shim: %s\n' % msg)
+    sys.exit(1)
+
+if not YICES2:
+    fail('no Yices 2: set YICES2, or put its yices on the PATH')
+args = sys.argv[1:]
+if '-d' in args or not args:
+    fail('only `yices [-e] FILE` (Yices 1 language) is supported')
+evidence = '-e' in args
+files = [a for a in args if not a.startswith('-')]
+text = open(files[0]).read() if files else sys.stdin.read()
+
+natfuns = set()
+def fun_decl(m):
+    name, dom, cod = m.group(1), m.group(2), m.group(3)
+    if cod == 'nat':
+        natfuns.add(name)
+    dom = re.sub(r'\bnat\b', 'int', dom)
+    return '(define %s::(-> %s %s))' % (name, dom, 'int' if cod == 'nat' else cod)
+text = re.sub(r'\(define\s+([^\s:]+)::\(->\s+([^)]*?)\s+(\w+)\)\)', fun_decl, text)
+natvars = re.findall(r'\(define\s+([^\s:]+)::nat\)', text)
+text = re.sub(r'\(define\s+([^\s:]+)::nat\)', r'(define \1::int)', text)
+
+# applications of functions into nat: balanced (f ...) terms
+def applications(t, names):
+    out, i = set(), 0
+    for m in re.finditer(r'\((%s)\s' % '|'.join(map(re.escape, names)), t):
+        j, depth = m.start(), 0
+        for k in range(j, len(t)):
+            depth += (t[k] == '(') - (t[k] == ')')
+            if depth == 0:
+                out.add(t[j:k + 1]); break
+    return out
+extra = ['(assert (>= %s 0))' % v for v in natvars]
+if natfuns:
+    extra += ['(assert (>= %s 0))' % a for a in sorted(applications(text, sorted(natfuns)))]
+i = text.rfind('(check)')
+if i < 0:
+    text += '\n' + '\n'.join(extra) + '\n(check)\n'
+else:
+    text = text[:i] + '\n'.join(extra) + '\n' + text[i:]
+if evidence:
+    text = text.replace('(check)', '(check)\n(show-model)')
+p = subprocess.run([YICES2], input=text, capture_output=True, text=True)
+out = p.stdout
+lines = out.splitlines()
+res = []
+for l in lines:
+    s = l.strip()
+    if s in ('sat', 'unsat', 'unknown'):
+        res.append(s)
+    elif s.startswith('(= ') :
+        res.append(s)
+    # function blocks: (function f, (type ...), (default v), closing parens: dropped
+print('\n'.join(res))
+if p.returncode != 0 and not res:
+    sys.stderr.write(p.stderr)
+    sys.exit(p.returncode)

@@ -59,7 +59,9 @@ interpretations" to "Implementation of POLY", and the comparison on the TPDB).
 import os, re, subprocess, sys, time, json, pathlib, itertools
 
 HERE = pathlib.Path(__file__).resolve().parent
-EXP_MAUDE = '/Users/duran/Maude/2026-11-23/maude'
+sys.path.insert(0, str(HERE.parent))
+import mttenv                                       # MAUDE: env, mtt.env, PATH
+EXP_MAUDE = mttenv.maude()
 SENTINEL = "'POLY-SENTINEL"
 
 
@@ -119,8 +121,8 @@ class ExpMaude:
 # ---------------------------------------------------------------------------
 
 class Solver:
-    """Maude-SE's smtCheck with z3, yices (with MCSAT: only the build in
-    /Users/duran/Maude/yices-mcsat, loaded by this folder's .venv) or cvc5;
+    """Maude-SE's smtCheck with z3, yices (with MCSAT: the Python package must
+    load a libyices built with MCSAT) or cvc5;
     timeout per call, in seconds (an unknown answer when reached)."""
     def __init__(self, timeout, name='z3'):
         os.environ.pop('MAUDE_LIB', None)

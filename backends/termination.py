@@ -22,7 +22,8 @@ termination tools"), each step only if needed:
                 kind, (sorts + 1)^arguments operators each
 then the result, unsorted and unconditional, is written with its assoc and
 comm axioms as (THEORY (AC f) (C g) (A h)), and the tool is called:
-    aprove      /Users/duran/software/aprove.jar (local; java)
+    aprove      APROVE_JAR (local; java; see mttenv.py)
+    muterm      MUTERM_IMAGE (local, in a container: muterm-local.sh)
     muterm-web  MU-TERM's web interface (http://zenon.dsic.upv.es/muterm/):
                 this SENDS THE PROBLEM TO AN EXTERNAL SERVER; only on request.
 The answer is the tool's YES (the module terminates: every step of the
@@ -42,9 +43,11 @@ import os, re, sys, json, time, signal, pathlib, subprocess, tempfile, urllib.pa
 HERE = pathlib.Path(__file__).resolve().parent
 MT = HERE.parent
 sys.path.insert(0, str(MT / 'poly'))
+sys.path.insert(0, str(MT))
+import mttenv                                       # APROVE_JAR, JAVA, YICES2
 import poly                                         # ExpMaude, sexprs, term
 
-APROVE = '/Users/duran/software/aprove-2026-02-15/aprove.jar'   # release master_2026_02_15
+APROVE = mttenv.get('APROVE_JAR')                   # checked with release master_2026_02_15
 MUTERM_URL = 'http://zenon.dsic.upv.es/muterm/filter.php'
 
 
@@ -216,14 +219,14 @@ def tpdb(exp, mod):
 
 MUTERM_LOCAL = str(HERE / 'muterm-local.sh')    # MU-TERM in a container (Colima)
 # AProVE calls Yices 1 (`yices -e FILE`, Yices 1's language); this folder has
-# a `yices` that translates for Yices 2, put first on AProVE's PATH only.
-YICES1_SHIM = '/Users/duran/software/yices1-shim'
+# a `yices` that translates for Yices 2 (YICES2), put first on AProVE's PATH only.
+YICES1_SHIM = str(HERE / 'yices1-shim')
 
 
 def tool_command(tool, file, timeout):
     """The command that runs a tool on a TPDB file, or None for the web."""
     if tool == 'aprove':
-        return ['java', '-jar', APROVE, '-m', 'wst', '-p', 'plain', '-t', str(int(timeout)), file]
+        return [mttenv.get('JAVA') or 'java', '-jar', APROVE, '-m', 'wst', '-p', 'plain', '-t', str(int(timeout)), file]
     if tool == 'muterm':
         return ['bash', MUTERM_LOCAL, file, str(int(timeout))]
     return None
@@ -352,8 +355,28 @@ def with_innermost(problem):
     return re.sub(r'(\(VAR [^)]*\)\n)', r'\1(STRATEGY INNERMOST)\n', problem, count=1)
 
 
+def tool_missing(tool):
+    """Why tool cannot run here, or None."""
+    if tool == 'aprove':
+        if not APROVE or not os.path.isfile(APROVE):
+            return 'AProVE: APROVE_JAR (environment or mtt.env) is not an aprove.jar: %s' % APROVE
+        if not mttenv.get('JAVA'):
+            return 'AProVE: no java (set JAVA, or put java on the PATH)'
+        if not mttenv.get('YICES2'):
+            return 'AProVE: no Yices 2 for the Yices 1 shim (set YICES2, or put yices on the PATH)'
+    elif tool == 'muterm':
+        if not mttenv.get('DOCKER'):
+            return 'MU-TERM: no docker (set DOCKER, or put docker on the PATH)'
+    elif tool != 'muterm-web':
+        return 'unknown tool %s' % tool
+    return None
+
+
 def termination(file, module, tools=('aprove',), timeout=60, keep=None, innermost=False):
     t0 = time.time()
+    missing = [w for w in map(tool_missing, tools) if w]
+    if missing:
+        return {'module': module, 'tools': list(tools), 'answer': 'ERROR', 'error': '; '.join(missing)}
     big_stack()
     exp = poly.ExpMaude()
     try:

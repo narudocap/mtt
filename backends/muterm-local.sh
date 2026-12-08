@@ -18,15 +18,16 @@
 # Environment:
 #   MUTERM_IMAGE   image (default raulgut/muterm-image:term-comp2025, the
 #                  TermCOMP 2025/2026 image, which Raul Gutierrez recommends;
-#                  docker pull it, or docker load -i the Zenodo copy in
-#                  /Users/duran/software/muterm-termcomp2025; muterm:local,
+#                  docker pull it, or docker load -i the Zenodo copy,
+#                  record 22045719; muterm:local,
 #                  built with muterm-docker/build.sh, is the older binary)
 #   MUTERM_BIN     the binary, in the image's working directory (default muterm;
 #                  muterm-gtrs in raulgut/muterm-gtrs-image)
 #   MUTERM_GRACE   extra seconds before the host-side kill (default 10)
 #   MUTERM_MEMORY  container memory limit, e.g. 2g (default: none)
 #   MUTERM_ARGS    extra MU-TERM options, e.g. "--termination" or "--xml"
-# Colima is started (vz + Rosetta) if it is not running.
+#   DOCKER         docker (default: docker on the PATH)
+# With Colima installed, it is started (vz + Rosetta) if it is not running.
 set -uo pipefail
 
 if [ $# -lt 1 ] || [ $# -gt 2 ]; then
@@ -44,15 +45,21 @@ if [ ! -f "$file" ]; then
 fi
 case $tmo in ''|*[!0-9]*) echo "muterm-local: TIMEOUT must be a positive integer" >&2; exit 2;; esac
 
-export PATH="/opt/homebrew/bin:$PATH"
+[ -d /opt/homebrew/bin ] && export PATH="/opt/homebrew/bin:$PATH"
+docker=${DOCKER:-docker}
 
-# Make sure Colima (the Docker engine) is up.
-if ! colima status >/dev/null 2>&1; then
-  echo "muterm-local: starting Colima ..." >&2
-  colima start --vm-type vz --vz-rosetta --cpus 4 --memory 6 >&2 || {
-    echo "muterm-local: could not start Colima" >&2; exit 3; }
+# With Colima (macOS), make sure it is up, and use its Docker engine;
+# otherwise the Docker engine must be running.
+if command -v colima >/dev/null 2>&1; then
+  if ! colima status >/dev/null 2>&1; then
+    echo "muterm-local: starting Colima ..." >&2
+    colima start --vm-type vz --vz-rosetta --cpus 4 --memory 6 >&2 || {
+      echo "muterm-local: could not start Colima" >&2; exit 3; }
+  fi
+  export DOCKER_CONTEXT=colima
+elif ! "$docker" info >/dev/null 2>&1; then
+  echo "muterm-local: the Docker engine is not running" >&2; exit 3
 fi
-export DOCKER_CONTEXT=colima
 
 base=$(basename "$file")
 name="muterm-$$-$RANDOM"
@@ -63,12 +70,12 @@ memopt=()
 extra=(${MUTERM_ARGS:-})
 
 outf=$(mktemp "${TMPDIR:-/tmp}/muterm-out.XXXXXX")
-cleanup() { docker kill "$name" >/dev/null 2>&1; rm -f "$outf"; }
+cleanup() { "$docker" kill "$name" >/dev/null 2>&1; rm -f "$outf"; }
 trap 'cleanup; exit 130' INT TERM
 
 # FILE is streamed in on stdin (Colima shares only $HOME with the VM, so a
 # bind mount would fail for files under /tmp); it keeps its base name.
-docker run -i --rm --name "$name" --platform linux/amd64 --network none \
+"$docker" run -i --rm --name "$name" --platform linux/amd64 --network none \
   ${memopt[@]+"${memopt[@]}"} --entrypoint /bin/sh "$image" -c \
   'mkdir -p /tmp/in && f="/tmp/in/$1" && b=$2 && cat > "$f" && shift 2 && exec "./$b" -i "$f" "$@"' \
   sh "$base" "${MUTERM_BIN:-muterm}" -t "$tmo" ${extra[@]+"${extra[@]}"} < "$file" > "$outf" &
@@ -81,7 +88,7 @@ flag="${TMPDIR:-/tmp}/$name.timeout"
   sleep $((tmo + grace)) & s=$!
   trap 'kill $s 2>/dev/null; exit 0' TERM
   wait $s
-  touch "$flag"; docker kill "$name" ) >/dev/null 2>&1 &
+  touch "$flag"; "$docker" kill "$name" ) >/dev/null 2>&1 &
 wd=$!
 
 wait $pid

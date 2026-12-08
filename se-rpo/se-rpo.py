@@ -26,7 +26,9 @@ se_yices.py (Yices), the same changes to Maude-SE's own. See README.md.
 import os, re, subprocess, sys, time, pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
-EXP_MAUDE = '/Users/duran/Maude/2026-11-23/maude'
+sys.path.insert(0, str(HERE.parent))
+import mttenv                                       # MAUDE: env, mtt.env, PATH
+EXP_MAUDE = mttenv.maude()
 SENTINEL = "'SE-RPO-SENTINEL"
 SMT_ROUNDS = 10
 

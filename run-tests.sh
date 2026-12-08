@@ -2,18 +2,27 @@
 # Runs the test suites of MTT. Every reduction must give `true`.
 #   ./run-tests.sh          the suites that run on the stock Maude
 #   ./run-tests.sh --se     also POLY[M] and SE-RPO, on the Maude with Maude-SE
-# Environment:
-#   MAUDE     the stock Maude (default /Users/duran/Maude/2026-11-23/maude)
-#   MAUDE_SE  Maude with Maude-SE and Yices MCSAT
-#             (default /Users/duran/Maude/Maude-experimental-se-mcsat-macos-arm64/maude)
+# Settings (environment, else mtt.env, else the PATH; see mttenv.py):
+#   MAUDE     Maude with module transformers (default: maude on the PATH)
+#   MAUDE_SE  Maude with module transformers, Maude-SE and Yices MCSAT (--se)
 # MAUDE_LIB is unset: with it, Maude may load another prelude.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
-MAUDE="${MAUDE:-/Users/duran/Maude/2026-11-23/maude}"
-MAUDE_SE="${MAUDE_SE:-/Users/duran/Maude/Maude-experimental-se-mcsat-macos-arm64/maude}"
+# mtt.env: KEY=VALUE lines; a variable already set in the environment wins.
+if [ -f mtt.env ]; then
+  while IFS='=' read -r key value; do
+    key="${key#export }"
+    case "$key" in ''|\#*) continue ;; esac
+    value="${value%\"}"; value="${value#\"}"
+    [ -z "${!key:-}" ] && export "$key=$value"
+  done < mtt.env
+fi
+
+MAUDE="${MAUDE:-maude}"
+MAUDE_SE="${MAUDE_SE:-}"
 
 run_one() {
   local maude="$1" test="$2"
@@ -35,6 +44,7 @@ for test in *-test/*-test.maude *-test/*/*-test.maude; do
 done
 
 if [ "${1:-}" = "--se" ]; then
+  [ -n "$MAUDE_SE" ] || { echo "--se: set MAUDE_SE (environment or mtt.env)" >&2; exit 2; }
   for test in poly/poly-transformer-test/poly-transformer-test.maude se-rpo/se-rpo-test.maude; do
     run_one "$MAUDE_SE" "$test" || { failed=1; echo "FAILED: $test" >&2; }
   done
