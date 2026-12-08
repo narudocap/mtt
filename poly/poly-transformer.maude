@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-se-mcsat-macos-arm64/maude poly-transformer.maude
+---- env -u MAUDE_LIB $MAUDE_SE poly-transformer.maude
 ---- POLY[M]: a polynomial interpretation over the naturals under which the
 ---- equations of M decrease, as poly.py (mode poly) finds it, written into M
 ---- as MTA's metadata attributes; then the equations of M terminate. When no
@@ -12,7 +12,7 @@
 ----
 ---- It needs a Maude with module transformers and Maude-SE's metaSmtCheck
 ---- with Yices2 built with MCSAT (nonlinear integer arithmetic):
----- /Users/duran/Maude/Maude-experimental-se-mcsat-macos-arm64/maude. Every
+---- $MAUDE_SE (with Maude-SE and Yices MCSAT). Every
 ---- question is metaSmtCheck(INTEGER, F, 'QF_NIA, true), which answers with a
 ---- model, false (unsat) or unknown. There is no time limit per call: MCSAT
 ---- may run for a long time on hard problems (it ignores time limits); a

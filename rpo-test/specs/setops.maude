@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch10-setops/setops.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch10-setops/setops.maude (strip-specs.py).
 ---- Nipkow Ch.10 Union, intersection, difference — NuITP 1.0
 ---- Union, intersection, and difference of two binary search trees.
 ---- Each operation splits the second tree at the root of the first and

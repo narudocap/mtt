@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/alpha166/maude rpo-nuitp.maude
+---- env -u MAUDE_LIB $MAUDE rpo-nuitp.maude
 ---- RPO-NUITP[M]: RPO[M], checked with NuITP's check rpo (a copy of its code,
 ---- below) before the result is given. RPO (rpo.maude) computes the attributes without NuITP; RPO-NUITP
 ---- computes them in the same way, and then, on the flattened module with

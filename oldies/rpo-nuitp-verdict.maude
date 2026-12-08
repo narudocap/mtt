@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/alpha166/maude rpo-nuitp.maude
+---- env -u MAUDE_LIB $MAUDE rpo-nuitp.maude
 ---- RPO-NUITP[M]: RPO[M] (rpo.maude), with NuITP's verdict on it. NuITP's
 ---- check rpo is copied below (RPO-CHECK), so NuITP is not needed. Its order
 ---- is not RPO's: NuITP puts unities below constructors and constructors

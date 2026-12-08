@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-test/rpo-test.maude
+---- env -u MAUDE_LIB $MAUDE rpo-test/rpo-test.maude
 ---- RPO on the Nipkow specs without their rpo numbers and lex statuses
 ---- (specs/, made by strip-specs.py from nuitp/examples/nipkow). For each module X:
 ----   1. X alone fails NuITP's check rpo (the copies really are unnumbered);

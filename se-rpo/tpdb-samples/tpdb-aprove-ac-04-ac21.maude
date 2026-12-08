@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude tpdb-aprove-ac-04-ac21.maude
+---- env -u MAUDE_LIB $MAUDE tpdb-aprove-ac-04-ac21.maude
 ---- AProVE_AC_04/AC21.ari, from the Termination Problems Database (TPDB),
 ---- https://github.com/TermCOMP/TPDB-ARI/blob/master/TRS_Equational/AProVE_AC_04/AC21.ari
 ---- translated by ari2maude.py: one sort S, rules as equations (38).

@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude mb2os.maude
+---- env -u MAUDE_LIB $MAUDE mb2os.maude
 ---- MB2OS[M]: memberships to membership predicates, the order-sorted way
 ---- of Lucas and Meseguer ("Operational termination of membership
 ---- equational programs: the order-sorted way", WRLA 2008), as in MTT

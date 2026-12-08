@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude os2u.maude
+---- env -u MAUDE_LIB $MAUDE os2u.maude
 ---- OS2U[M]: from an order-sorted functional module to an unsorted one, by
 ---- Olveczky and Lysne's transformation ("Order-sorted termination: the
 ---- unsorted way", ALP 1996), as adapted by Lucas and Meseguer (WRLA 2008)

@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch02-sorting/msort.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch02-sorting/msort.maude (strip-specs.py).
 ---- Nipkow Ch.2 §2.4–2.6 Merge sorts — NuITP 1.0
 ---- Fuelled recursion so `check rpo` succeeds; wrappers match the book API.
 ---(

@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch06-maps/nipkow-map.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch06-maps/nipkow-map.maude (strip-specs.py).
 ---- Nipkow Ch.6 Maps by binary search trees — NuITP 1.0
 ---- A finite map from natural numbers to natural numbers, stored as a
 ---- binary search tree of key-value pairs. Looking up a missing key

@@ -5,8 +5,7 @@ SE-RPO[M] (../se-rpo-transformer.maude) needs a Maude with both module
 transformers (the experimental Maude) and Maude-SE's metaSmtCheck, which
 returns a model. No released Maude has both; this folder has what it takes to
 build one from the experimental8 branch of the Maude repository (commit
-03a03e5, the source of /Users/duran/Maude/Maude-experimental-macos-arm64/maude,
-version string git-03a03e) and Maude-SE 0.0.4
+03a03e5, version string git-03a03e) and Maude-SE 0.0.4
 (https://github.com/maude-se/maude-se, GPL-3, LICENSE here).
 
 Files
@@ -17,9 +16,8 @@ experimental8-tracked.patch  the changes to Maude's own files (git diff on exper
 extension-changes.patch      the changes to Maude-SE's src/Extension (copied into Maude's src/).
 build-se.sh                  autoreconf, configure --with-smt=yices2, make (Homebrew deps).
 
-The binary built this way is installed in
-/Users/duran/Maude/Maude-experimental-se-macos-arm64/ (maude, with the .maude
-files of src/Main and smt-check.maude next to it). Version string alpha166+se.
+The binary built this way is installed with the .maude files of src/Main and
+smt-check.maude next to it; MTT finds it through the setting MAUDE_SE. Version string alpha166+se.
 
 How it was made
 ---------------

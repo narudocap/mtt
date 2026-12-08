@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-test/rpo-search-test.maude
+---- env -u MAUDE_LIB $MAUDE rpo-test/rpo-search-test.maude
 ---- The search of RPO (the encoding, the goal, the order read off in the
 ---- preference order) on the examples of the MTT 2.0 report (mtt-docs, latex/), with the
 ---- exact results the document gives: EVEN-ODD, the lex status of three

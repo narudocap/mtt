@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude se-rpo-test.maude
+---- env -u MAUDE_LIB $MAUDE se-rpo-test.maude
 ---- Written by se-rpo-test.py: the orders SE-RPO found (Maude-SE, z3,
 ---- --order pref), replayed without the solver. Each check: the order read off the model has the same rpo and lex attributes as
 ---- RPO's (rpoSearch).

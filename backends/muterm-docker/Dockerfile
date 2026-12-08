@@ -1,6 +1,6 @@
 # MU-TERM 5.0 (Linux x86-64 GHC binary) in an amd64 container.
 # Build with ./build.sh (it streams this Dockerfile plus the MU-TERM folder
-# /Users/duran/software/muterm-61 as the build context).
+# MUTERM_DIR as the build context).
 #
 # MU-TERM needs libffi.so.7 (not in bookworm, which ships libffi8), so the
 # base is Debian 11 (bullseye, glibc 2.31; MU-TERM needs glibc >= 2.29).

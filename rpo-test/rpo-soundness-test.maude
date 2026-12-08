@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-test/rpo-soundness-test.maude
+---- env -u MAUDE_LIB $MAUDE rpo-test/rpo-soundness-test.maude
 ---- Modules that do not terminate, which the transformer's check (the copy
 ---- of NuITP's check rpo) must not accept. KLOOP and ALOOP are accepted by
 ---- NuITP's own ordering (bug-reports/nuitp-rpo-cycles): KLOOP by its

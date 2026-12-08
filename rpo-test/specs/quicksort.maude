@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch02-sorting/quicksort.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch02-sorting/quicksort.maude (strip-specs.py).
 ---- Nipkow Ch.2 §2.3 Quicksort (+ Ex 2.2–2.3 variants) — NuITP 1.0
 ---- The three cons equations below do not pass the RPO check.
 ---- A defined operator is above every constructor, whatever precedence

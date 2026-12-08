@@ -1,4 +1,4 @@
----- /Users/duran/Maude/alpha166/maude rpo-order.maude
+---- env -u MAUDE_LIB $MAUDE rpo-order.maude
 ---- RPO-ORDER[M]: add rpo attributes to the operators of M that have none, and
 ---- lex statuses to the recursive operators that need one, so that NuITP's
 ---- `check rpo` accepts M. Operators that already have rpo keep it.

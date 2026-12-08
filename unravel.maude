@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude unravel.maude
+---- env -u MAUDE_LIB $MAUDE unravel.maude
 ---- UNRAVEL[M]: the conditional equations of M with extra variables, those
 ---- whose right side or evaluated condition terms have variables that do not
 ---- occur in the left side (bound by matching conditions), are unraveled into

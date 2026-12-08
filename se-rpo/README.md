@@ -90,11 +90,10 @@ transformer: `SE-RPO[M]` (module `SE-RPO`), with the order read off the
 model (as `--order model`). It calls Maude-SE's `metaSmtCheck`, so it needs a
 Maude with both module transformers and Maude-SE's C++ extension: the
 experimental Maude with Maude-SE merged in, built as described in
-`maude-se/README` and installed in
-`/Users/duran/Maude/Maude-experimental-se-macos-arm64/maude`:
+`maude-se/README` (the setting `MAUDE_SE`):
 
 ```sh
-env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-se-macos-arm64/maude se-rpo-transformer.maude
+env -u MAUDE_LIB $MAUDE_SE se-rpo-transformer.maude
 Maude> make M-SE is SE-RPO[M] endm
 ```
 
@@ -129,7 +128,7 @@ gives with that order, and the attributes.
 
 ```sh
 .venv/bin/python se-rpo-test.py [--solver yices] [--order model]   # writes se-rpo-test.maude
-env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude se-rpo-test.maude
+env -u MAUDE_LIB $MAUDE se-rpo-test.maude
 ```
 
 On the Nipkow specs (`../rpo-test/specs/`), the running example in its first

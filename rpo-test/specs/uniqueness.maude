@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch02-sorting/uniqueness.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch02-sorting/uniqueness.maude (strip-specs.py).
 ---- Nipkow Ch.2 §2.7 — order facts used by uniqueness of sorting.
 ---- The proof script is uniqueness.nuitp (module INSORT, which has ===).
 

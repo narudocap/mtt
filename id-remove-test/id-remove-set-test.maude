@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude id-remove-test/id-remove-set-test.maude
+---- env -u MAUDE_LIB $MAUDE id-remove-test/id-remove-set-test.maude
 ---- ID-REMOVE on SET{Nat}, from id-remove-test/id-remove-test.maude.
 load ../id-remove.maude
 load ac-nat-set.maude

@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude id-remove-test/id-remove-test.maude
+---- env -u MAUDE_LIB $MAUDE id-remove-test/id-remove-test.maude
 ---- ID-REMOVE: strip id/left-id/right-id, identity eqs + variant expansion (FM351 removeIds).
 ---- Policy: ../tests/TESTING.md
 load ../id-remove.maude

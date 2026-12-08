@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude se-rpo.maude
+---- env -u MAUDE_LIB $MAUDE se-rpo.maude
 ---- SE-RPO: the problem of RPO (../rpo.maude) solved by Maude-SE (Geunyeol
 ---- Yu and Kyungmin Bae, https://github.com/maude-se), whose smtCheck
 ---- returns a model, where Maude's metaCheck answers sat or unsat only. The

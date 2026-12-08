@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude rpo-test/fc-rpo-test.maude
+---- env -u MAUDE_LIB $MAUDE rpo-test/fc-rpo-test.maude
 ---- FC-RPO (../fc-rpo.maude): the same result as SMT-RPO (../smt-rpo.maude),
 ---- with fewer SMT queries. On the examples of smt-rpo-test.maude (the Nipkow
 ---- specs, the running example of docs/rpo-algorithm.tex, AC12) and a few
@@ -8,23 +8,23 @@
 ---- FC-RPO[X] the same module as SMT-RPO[X] (sameMod). Every result true.
 ---- Policy: ../tests/TESTING.md
 
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-nat.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-list.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/insort.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/msort.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/quicksort.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/stability.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/uniqueness.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/selection.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-tree.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/bst.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-map.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/tree23.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/rbt.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/avl.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/setops.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/braun.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/trie.maude
+load ../rpo-test/specs/nipkow-nat.maude
+load ../rpo-test/specs/nipkow-list.maude
+load ../rpo-test/specs/insort.maude
+load ../rpo-test/specs/msort.maude
+load ../rpo-test/specs/quicksort.maude
+load ../rpo-test/specs/stability.maude
+load ../rpo-test/specs/uniqueness.maude
+load ../rpo-test/specs/selection.maude
+load ../rpo-test/specs/nipkow-tree.maude
+load ../rpo-test/specs/bst.maude
+load ../rpo-test/specs/nipkow-map.maude
+load ../rpo-test/specs/tree23.maude
+load ../rpo-test/specs/rbt.maude
+load ../rpo-test/specs/avl.maude
+load ../rpo-test/specs/setops.maude
+load ../rpo-test/specs/braun.maude
+load ../rpo-test/specs/trie.maude
 load ../fc-rpo.maude
 
 fmod FC-TEST is
@@ -218,31 +218,31 @@ red in FC-TEST : sameMod('SMT-AC12-FC, 'SMT-AC12-SMT) .
 
 ---- TPDB problems; AC05, AC18, AC54 and SK90-4-32 have no order (some
 ---- equation contradicted), so no module to make.
-load /Users/duran/cursor/transformers/examples/tpdb/maude/tpdb-aprove-ac-04-ac01.maude
+load <transformers>/examples/tpdb/maude/tpdb-aprove-ac-04-ac01.maude
 make TPDB-AProVE-AC-04-AC01-SMT is SMT-RPO[TPDB-AProVE-AC-04-AC01] endm
 make TPDB-AProVE-AC-04-AC01-FC is FC-RPO[TPDB-AProVE-AC-04-AC01] endm
 red in FC-TEST : same('TPDB-AProVE-AC-04-AC01) .
 red in FC-TEST : sameMod('TPDB-AProVE-AC-04-AC01-FC, 'TPDB-AProVE-AC-04-AC01-SMT) .
 
-load /Users/duran/cursor/transformers/examples/tpdb/maude/tpdb-aprove-ac-04-ac05.maude
+load <transformers>/examples/tpdb/maude/tpdb-aprove-ac-04-ac05.maude
 red in FC-TEST : same('TPDB-AProVE-AC-04-AC05) .
 
-load /Users/duran/cursor/transformers/examples/tpdb/maude/tpdb-aprove-ac-04-ac18.maude
+load <transformers>/examples/tpdb/maude/tpdb-aprove-ac-04-ac18.maude
 red in FC-TEST : same('TPDB-AProVE-AC-04-AC18) .
 
-load /Users/duran/cursor/transformers/examples/tpdb/maude/tpdb-aprove-ac-04-ac54.maude
+load <transformers>/examples/tpdb/maude/tpdb-aprove-ac-04-ac54.maude
 red in FC-TEST : same('TPDB-AProVE-AC-04-AC54) .
 
-load /Users/duran/cursor/transformers/examples/tpdb/maude/tpdb-mixed-c-ac44.maude
+load <transformers>/examples/tpdb/maude/tpdb-mixed-c-ac44.maude
 make TPDB-Mixed-C-AC44-SMT is SMT-RPO[TPDB-Mixed-C-AC44] endm
 make TPDB-Mixed-C-AC44-FC is FC-RPO[TPDB-Mixed-C-AC44] endm
 red in FC-TEST : same('TPDB-Mixed-C-AC44) .
 red in FC-TEST : sameMod('TPDB-Mixed-C-AC44-FC, 'TPDB-Mixed-C-AC44-SMT) .
 
-load /Users/duran/cursor/transformers/examples/tpdb/maude/tpdb-sk90-4-32.maude
+load <transformers>/examples/tpdb/maude/tpdb-sk90-4-32.maude
 red in FC-TEST : same('TPDB-SK90-4-32) .
 
-load /Users/duran/cursor/transformers/examples/tpdb/maude/tpdb-der95-12.maude
+load <transformers>/examples/tpdb/maude/tpdb-der95-12.maude
 make TPDB-Der95-12-SMT is SMT-RPO[TPDB-Der95-12] endm
 make TPDB-Der95-12-FC is FC-RPO[TPDB-Der95-12] endm
 red in FC-TEST : same('TPDB-Der95-12) .

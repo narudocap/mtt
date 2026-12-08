@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch09-avl/avl.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch09-avl/avl.maude (strip-specs.py).
 ---- Nipkow Ch.9 AVL trees — NuITP 1.0
 ---- An AVL tree is a binary search tree that stores a height in every node
 ---- and keeps the heights of the two children differing by at most one.

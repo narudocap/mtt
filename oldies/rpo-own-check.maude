@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/alpha166/maude rpo.maude
+---- env -u MAUDE_LIB $MAUDE rpo.maude
 ---- RPO[M]: rpo attributes for the operators of M, and lex statuses for the
 ---- recursive operators that need one, such that every equation of M decreases
 ---- in the recursive path ordering (RPO) they define; then the equations of M

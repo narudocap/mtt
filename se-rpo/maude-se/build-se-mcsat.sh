@@ -1,32 +1,36 @@
 #!/bin/sh
 # Variant of build-se.sh: the same experimental Maude + Maude-SE (alpha166+se),
-# but linked against the Yices 2.6.5 WITH MCSAT of /Users/duran/Maude/yices-mcsat
-# (built by its build.sh), so that metaSmtCheck(..., 'QF_NIA, ...) works
+# but linked against a Yices 2.6.5 built WITH MCSAT, installed in YICES_MCSAT
+# (configure --enable-mcsat, with libpoly), so that metaSmtCheck(..., 'QF_NIA, ...) works
 # (yices_default_config_for_logic gives an MCSAT context for QF_NIA; QF_LIA
 # keeps the default DPLL(T) solver).  The installed libyices.2.dylib and the
 # libpoly it needs have absolute install names, so the binary finds them
 # without DYLD_LIBRARY_PATH.
 #
-# Usage:  sh build-se-mcsat.sh WORKDIR
+# Usage:  MAUDE_REPO=... YICES_MCSAT=... DEST=... sh build-se-mcsat.sh WORKDIR
+#   MAUDE_REPO   a clone of Maude's repository with commit 03a03e5 (experimental8)
+#   YICES_MCSAT  the prefix where Yices with MCSAT is installed (include/, lib/)
+#   DEST         where the binary is installed
 #   WORKDIR is created if needed; WORKDIR/maude-src gets the source tree:
-#     - experimental8 (commit 03a03e5) exported from /Users/duran/git/Maude
+#     - experimental8 (commit 03a03e5) exported from MAUDE_REPO
 #       with git archive (the repository is not modified);
 #     - Maude-SE v0.0.4's src/Extension (git clone into WORKDIR/maude-se);
 #     - experimental8-tracked.patch (patch -p0) and extension-changes.patch
 #       (patch -p1 from src/), as in README.
 #   The binary is WORKDIR/maude-src/Out/src/Main/maude; it is installed in
-#   /Users/duran/Maude/Maude-experimental-se-mcsat-macos-arm64 with the .maude
+#   DEST with the .maude
 #   files of src/Main and smt-check.maude.
 set -e
 W=${1:?usage: build-se-mcsat.sh WORKDIR}
 HERE=$(cd "$(dirname "$0")" && pwd)
-YICES=/Users/duran/Maude/yices-mcsat
-DEST=/Users/duran/Maude/Maude-experimental-se-mcsat-macos-arm64
+YICES=${YICES_MCSAT:?set YICES_MCSAT to the prefix of Yices with MCSAT}
+DEST=${DEST:?set DEST to the folder where the binary is installed}
+MAUDE_REPO=${MAUDE_REPO:?set MAUDE_REPO to a clone of Maude with commit 03a03e5}
 mkdir -p "$W"; W=$(cd "$W" && pwd)
 
 if [ ! -d "$W/maude-src" ]; then
   mkdir "$W/maude-src"
-  git -C /Users/duran/git/Maude archive 03a03e5 | tar -x -C "$W/maude-src"
+  git -C "$MAUDE_REPO" archive 03a03e5 | tar -x -C "$W/maude-src"
   [ -d "$W/maude-se" ] || git clone -q https://github.com/maude-se/maude-se.git "$W/maude-se"
   git -C "$W/maude-se" checkout -q v0.0.4
   cp -R "$W/maude-se/src/Extension" "$W/maude-src/src/"

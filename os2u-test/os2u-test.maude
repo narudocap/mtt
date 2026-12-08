@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude os2u-test/os2u-test.maude
+---- env -u MAUDE_LIB $MAUDE os2u-test/os2u-test.maude
 ---- OS2U: order-sorted to unsorted (Olveczky and Lysne, as in MTT).
 load ../os2u.maude
 load ../rpo.maude

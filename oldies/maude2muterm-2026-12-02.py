@@ -63,7 +63,7 @@ characters are written uNN_ (code point); overloaded names with several
 arities get _<arity>; variables that clash with an operator name get a
 "v" prefix. The renaming is reported.
 
-Maude: /Users/duran/Maude/2026-11-23/maude, run with MAUDE_LIB unset.
+Maude: $MAUDE, run with MAUDE_LIB unset.
 """
 
 import argparse
@@ -73,7 +73,7 @@ import subprocess
 import sys
 import tempfile
 
-MAUDE = '/Users/duran/Maude/2026-11-23/maude'
+MAUDE = 'maude'
 
 # Serializer, at the metalevel: one line per sort, subsort, operator,
 # equation, membership and rule. Terms in prefix, one token per symbol:

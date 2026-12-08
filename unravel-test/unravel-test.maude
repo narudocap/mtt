@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude unravel-test/unravel-test.maude
+---- env -u MAUDE_LIB $MAUDE unravel-test/unravel-test.maude
 ---- UNRAVEL: conditional equations with extra variables unraveled.
 load ../unravel.maude
 load ../rpo.maude

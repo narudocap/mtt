@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude even-odd.maude
+---- env -u MAUDE_LIB $MAUDE even-odd.maude
 ---- RPO[M]: an RPO that proves the equations of M terminating, written into
 ---- M as rpo and metadata "lex (...)" attributes, which NuITP uses.
 load ../../rpo.maude

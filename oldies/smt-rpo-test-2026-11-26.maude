@@ -1,27 +1,27 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude rpo-test/smt-rpo-test.maude
+---- env -u MAUDE_LIB $MAUDE rpo-test/smt-rpo-test.maude
 ---- SMT-RPO (../smt-rpo.maude): the order found with Maude's SMT solver.
 ---- The Nipkow specs (all proved but QUICKSORT, as with RPO), the running
 ---- example of docs/rpo-algorithm.tex, and TPDB problems with AC operators
 ---- (Rubio's AC-RPO encoded).
 ---- Policy: ../tests/TESTING.md
 
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-nat.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-list.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/insort.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/msort.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/quicksort.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/stability.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/uniqueness.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/selection.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-tree.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/bst.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/nipkow-map.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/tree23.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/rbt.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/avl.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/setops.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/braun.maude
-load /Users/duran/cursor/transformers/module-transformations/rpo-test/specs/trie.maude
+load ../rpo-test/specs/nipkow-nat.maude
+load ../rpo-test/specs/nipkow-list.maude
+load ../rpo-test/specs/insort.maude
+load ../rpo-test/specs/msort.maude
+load ../rpo-test/specs/quicksort.maude
+load ../rpo-test/specs/stability.maude
+load ../rpo-test/specs/uniqueness.maude
+load ../rpo-test/specs/selection.maude
+load ../rpo-test/specs/nipkow-tree.maude
+load ../rpo-test/specs/bst.maude
+load ../rpo-test/specs/nipkow-map.maude
+load ../rpo-test/specs/tree23.maude
+load ../rpo-test/specs/rbt.maude
+load ../rpo-test/specs/avl.maude
+load ../rpo-test/specs/setops.maude
+load ../rpo-test/specs/braun.maude
+load ../rpo-test/specs/trie.maude
 load ../smt-rpo.maude
 load rpo-test-lib.maude
 

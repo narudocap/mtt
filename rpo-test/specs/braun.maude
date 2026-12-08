@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch11-braun/braun.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch11-braun/braun.maude (strip-specs.py).
 ---- Nipkow Ch.11 Arrays via Braun trees — NuITP 1.0
 ---- A Braun tree is an array stored as a binary tree. The left subtree has
 ---- as many nodes as the right subtree, or one more. Index 1 is the root.

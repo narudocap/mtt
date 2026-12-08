@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch07-tree23/tree23.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch07-tree23/tree23.maude (strip-specs.py).
 ---- Nipkow Ch.7 2-3 trees — NuITP 1.0
 ---- A 2-3 tree is a search tree whose internal nodes have two or three
 ---- children, with every leaf at the same depth. This file has insertion.

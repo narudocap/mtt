@@ -1,8 +1,8 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch02-sorting/nipkow-nat.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch02-sorting/nipkow-nat.maude (strip-specs.py).
 ---- Shared AC+variant naturals for Nipkow Ch.2 (NuITP 1.0).
 ---- Module name NIPKOW-NAT avoids clashing with prelude NAT.
 
-load /Users/duran/cursor/nuitp/examples/nipkow/NuITP/NuITP-lib.maude
+load NuITP-lib.maude
 set include BOOL off .
 
 fmod NIPKOW-NAT is

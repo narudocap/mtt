@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch02-sorting/stability.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch02-sorting/stability.maude (strip-specs.py).
 ---- Nipkow Ch.2 §2.8 Stability (insort by key) — NuITP 1.0
 ---- Pairs (key, val); insertion sort stable on equal keys.
 ---(

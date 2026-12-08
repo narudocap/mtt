@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch12-tries/trie.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch12-tries/trie.maude (strip-specs.py).
 ---- Nipkow Ch.12 Binary tries — NuITP 1.0
 ---- A binary trie is a set of lists of booleans. False descends to the left
 ---- child and True to the right. A node records whether the list that ends

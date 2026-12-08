@@ -15,7 +15,7 @@ sload process-python.maude
 omod PROCESS-MAUDE is
   ---- Maude's path, empty string if in the system path or in the same directory
   op PATH : -> String .
-  eq PATH = "/Users/duran/Maude/beta3.4" .
+  eq PATH = "/path/to/maude" .
 
   inc PROCESS-PYTHON .
 

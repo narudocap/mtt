@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-se-macos-arm64/maude se-rpo-transformer.maude
+---- env -u MAUDE_LIB $MAUDE_SE se-rpo-transformer.maude
 ---- SE-RPO[M]: the same transformation as RPO[M] (rpo and lex attributes,
 ---- the equations unchanged, imports transformed by RPO('%rpo Q)), with the
 ---- SMT problem solved by Maude-SE's metaSmtCheck, which gives a model when

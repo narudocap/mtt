@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude poly.maude
+---- env -u MAUDE_LIB $MAUDE poly.maude
 ---- The Maude side of POLY (poly.py): what the driver needs of a module, as
 ---- strings it parses, and the RPO step of POLY+RPO.
 ----   polyOps(M)       the operators: (op NAME ARITY FLAGS), FLAGS among a

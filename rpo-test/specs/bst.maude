@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch05-bst/bst.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch05-bst/bst.maude (strip-specs.py).
 ---- Nipkow Ch.5 Unbalanced binary search trees — NuITP 1.0
 ---- A binary search tree stores a natural number at each node. Every label
 ---- in the left subtree is smaller than the node, and every label in the

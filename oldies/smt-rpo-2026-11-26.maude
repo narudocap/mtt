@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude smt-rpo.maude
+---- env -u MAUDE_LIB $MAUDE smt-rpo.maude
 ---- SMT-RPO[M]: the same result as RPO[M] (rpo and lex attributes, the
 ---- equations unchanged, imports transformed by RPO('%rpo Q)), but the order is
 ---- found by Maude's SMT solver instead of the requirements, the numbering and

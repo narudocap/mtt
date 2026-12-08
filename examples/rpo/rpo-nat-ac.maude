@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-nat-ac.maude
+---- env -u MAUDE_LIB $MAUDE rpo-nat-ac.maude
 ---- The running example of docs/termination-algorithms.tex: naturals with an ACU _+_
 ---- (with a subsort overload on NzNat), on Booleans like NuITP's, with given
 ---- rpo numbers and a given lex status. It shows the steps of RPO's search

@@ -101,7 +101,7 @@ solver's model gives instead of the one `RPO`'s preference order chooses; it
 asks the solver far fewer questions. For {src}`examples/se-rpo/even-odd.maude`:
 
     cd examples/se-rpo
-    env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-se-macos-arm64/maude even-odd.maude
+    env -u MAUDE_LIB $MAUDE_SE even-odd.maude
 
 ```maude
 fmod EVEN-ODD-SE-RPO is

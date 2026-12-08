@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-test/rpo-instances-test.maude
+---- env -u MAUDE_LIB $MAUDE rpo-test/rpo-instances-test.maude
 ---- RPO on instantiations. Every instantiation, imported or given to RPO
 ---- itself, becomes RPO(Q)[P{V}]: Maude gives RPO the instance, with the
 ---- statements of P. The modules are our own, on NIPKOW-NAT (BOOL off), since

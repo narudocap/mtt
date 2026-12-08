@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-test/rpo-cases-test.maude
+---- env -u MAUDE_LIB $MAUDE rpo-test/rpo-cases-test.maude
 ---- RPO on small modules, one situation each: overloading, operators defined
 ---- in other modules than their declarations, predicates and defined
 ---- operators that use each other, cycles, given numbers, classes,

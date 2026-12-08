@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-se-mcsat-macos-arm64/maude even-odd.maude
+---- env -u MAUDE_LIB $MAUDE_SE even-odd.maude
 ---- POLY[M]: a linear polynomial interpretation that proves the equations
 ---- of M terminating, written as MTA's metadata "a1 ... an a0" attributes.
 ---- Needs the Maude with Maude-SE and Yices with MCSAT.

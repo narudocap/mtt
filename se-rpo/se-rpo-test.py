@@ -84,7 +84,7 @@ def write_replay(replay, solver, order):
              '---- RPO\'s (rpoSearch)' if order == 'pref' else
              'the score of the order of the model (contradicted, not proved;\n'
              '---- RPO\'s NuITP check) is at most that of RPO (rpoSearch)')
-    lines = ['---- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude se-rpo-test.maude',
+    lines = ['---- env -u MAUDE_LIB $MAUDE se-rpo-test.maude',
              '---- Written by se-rpo-test.py: the orders SE-RPO found (Maude-SE, %s,' % solver,
              '---- --order %s), replayed without the solver. Each check: %s.' % (order, check),
              '---- Every reduction gives true.',

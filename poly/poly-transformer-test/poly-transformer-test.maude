@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-se-mcsat-macos-arm64/maude poly-transformer-test.maude
+---- env -u MAUDE_LIB $MAUDE_SE poly-transformer-test.maude
 ---- Tests of POLY[M] (../poly-transformer.maude), on the examples of
 ---- docs/termination-algorithms.tex: Der95-04 (linear; no RPO), distributivity
 ---- with AC operators (nonlinear only), MTA's IDEMPOTENT-SEMIGROUP

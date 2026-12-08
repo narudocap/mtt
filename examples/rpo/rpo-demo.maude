@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude rpo-demo.maude   (always with MAUDE_LIB unset)
+---- env -u MAUDE_LIB $MAUDE rpo-demo.maude   (always with MAUDE_LIB unset)
 ---- RPO[M] gives the operators of M attributes rpo N, a precedence, and the
 ---- recursive operators that need one a status metadata " lex ( ... )", the
 ---- order in which their arguments are compared, so that every equation of M

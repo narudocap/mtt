@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-se-macos-arm64/maude even-odd.maude
+---- env -u MAUDE_LIB $MAUDE_SE even-odd.maude
 ---- SE-RPO[M]: as RPO[M], with the order of the model the SMT solver gives
 ---- (Maude-SE's metaSmtCheck). Needs the Maude with Maude-SE.
 load ../../se-rpo/se-rpo-transformer.maude

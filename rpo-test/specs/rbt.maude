@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch08-rbt/rbt.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch08-rbt/rbt.maude (strip-specs.py).
 ---- Nipkow Ch.8 Red-black trees — NuITP 1.0
 ---- A red-black tree is a binary search tree with a color, red or black,
 ---- on each node. No two red nodes are adjacent, every path from the root

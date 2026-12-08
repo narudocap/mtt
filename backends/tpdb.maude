@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude tpdb.maude
+---- env -u MAUDE_LIB $MAUDE tpdb.maude
 ---- The equations of a module as strings termination.py turns into the TPDB
 ---- format, with the structure of their conditions:
 ----   tpdbEqs(M)   (rule L R) for an equation, (crule L R C1 ... Cn) for a

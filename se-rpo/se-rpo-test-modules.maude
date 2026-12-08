@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude se-rpo-test-modules.maude
+---- env -u MAUDE_LIB $MAUDE se-rpo-test-modules.maude
 ---- Two modules for se-rpo-test.py: the running example of
 ---- docs/termination-algorithms.tex in its first form (with _*_, half and log), and
 ---- TPDB AProVE_AC_04/AC12, which only Rubio's AC-RPO proves.

@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude mb2os-test/mb2os-test.maude
+---- env -u MAUDE_LIB $MAUDE mb2os-test/mb2os-test.maude
 ---- MB2OS: memberships to membership predicates (the order-sorted way).
 load ../mb2os.maude
 load ../os2u.maude

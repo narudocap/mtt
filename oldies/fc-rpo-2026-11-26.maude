@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude fc-rpo.maude
+---- env -u MAUDE_LIB $MAUDE fc-rpo.maude
 ---- FC-RPO[M] ("fewer calls"): SMT-RPO[M] with fewer questions to the SMT
 ---- solver, and the same result (the same order, the same module). It loads
 ---- smt-rpo.maude, which it does not change, and overrides, with new names,

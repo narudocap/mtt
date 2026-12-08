@@ -1,4 +1,4 @@
----- env -u MAUDE_LIB /Users/duran/Maude/2026-11-23/maude transformers.maude
+---- env -u MAUDE_LIB $MAUDE transformers.maude
 ---- The transformers of termination.py, one at a time.
 load ../../id-remove.maude
 load ../../unravel.maude

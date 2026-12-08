@@ -2,7 +2,7 @@
 ---- with bound parameters became RPO(Q)[P]{PL}, and metadata was padded for
 ---- the alpha166 first-character bug (rpoPad). Replaced by: modules with
 ---- bound imports are not transformed, and no padding.
----- env -u MAUDE_LIB /Users/duran/Maude/Maude-experimental-macos-arm64/maude rpo.maude
+---- env -u MAUDE_LIB $MAUDE rpo.maude
 ---- RPO[M]: rpo attributes for the operators of M, and lex statuses for the
 ---- recursive operators that need one, such that every equation of M decreases
 ---- in the recursive path ordering (RPO) they define; then the equations of M

@@ -1,4 +1,4 @@
----- Stripped copy of /Users/duran/cursor/nuitp/examples/nipkow/ch02-sorting/nipkow-list.maude (strip-specs.py).
+---- Stripped copy of NuITP's examples/nipkow/ch02-sorting/nipkow-list.maude (strip-specs.py).
 ---- Shared Nat lists for Nipkow Ch.2 (NuITP 1.0).
 ---- Prerequisite: NIPKOW-NAT loaded.
 ---- Module name NIPKOW-LIST avoids clashing with prelude NAT-LIST.
