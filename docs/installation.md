@@ -1,6 +1,6 @@
 # Installation
 
-MTT is a set of Maude files and Python scripts: there is nothing to build.
+MTT is a set of Maude files and a Python program: there is nothing to build.
 Clone the repository, install what the parts you want need (the table
 below), tell MTT where the programs are, and check:
 
@@ -13,11 +13,15 @@ below), tell MTT where the programs are, and check:
 
 | Part | Needs | Without it |
 |---|---|---|
-| `mtt.py`, `RPO[M]`, the transformers | Maude with module transformers; Python 3 | nothing runs |
-| `POLY`, `POLY+RPO` (`poly.py`) | Python 3 with `maude-se` and `z3-solver` | `mtt.py` skips them |
-| AProVE (`termination.py`) | Java, `aprove.jar`, Yices 2 | `mtt.py` uses MU-TERM only, or no external tool |
-| MU-TERM (`termination.py`) | Docker (on macOS: Colima) and MU-TERM's image | `mtt.py` uses AProVE only, or no external tool |
-| `SE-RPO[M]`, `POLY[M]` in Maude | a Maude built with Maude-SE | only their examples and `run-tests.sh --se` need it |
+| `mtt.py`, the transformers | Maude with module transformers; Python 3 (no packages) | nothing runs |
+| AProVE | Java, `aprove.jar`, Yices 2 | not used |
+| MU-TERM | Docker (on macOS: Colima) and MU-TERM's image | not used |
+| NaTT | Docker (on macOS: Colima) and NaTT's image, built locally | not used |
+
+The termination tools are optional: install as many as you like, and
+`mtt.py` uses those it finds, with nothing else to set (`--tools` restricts
+it to some of them). At least one is needed; with more, more is proved.
+Without any, `mtt.py` stops and says so.
 
 ## Where MTT looks for the programs
 
@@ -28,16 +32,15 @@ not in git: copy {src}`mtt.env.example`), else from the `PATH`:
 | Setting | What | Default |
 |---|---|---|
 | `MAUDE` | Maude with module transformers | `maude` on the `PATH` |
-| `MTT_PYTHON` | the Python with `maude-se` | `poly/.venv/bin/python`, if it exists |
 | `JAVA` | Java, for AProVE | `java` on the `PATH` |
 | `APROVE_JAR` | AProVE's `aprove.jar` | none: AProVE is not used |
 | `YICES2` | Yices 2's `yices`, for AProVE | `yices` on the `PATH` |
-| `DOCKER` | Docker, for MU-TERM | `docker` on the `PATH` |
+| `DOCKER` | Docker, for MU-TERM and NaTT | `docker` on the `PATH` |
 | `MUTERM_IMAGE` | MU-TERM's image | `raulgut/muterm-image:term-comp2025` |
-| `MAUDE_SE` | Maude with module transformers and Maude-SE | none |
+| `NATT_IMAGE` | NaTT's image | `natt:local` |
 
-`python3 mtt.py --check` prints what it finds, with versions, and which
-external tools can run.
+`python3 mtt.py --check` prints what it finds, with versions, and, for each
+termination tool, whether it can run and, if not, what is missing.
 
 :::{important}
 MTT runs Maude with `MAUDE_LIB` unset, and so should you when you run Maude
@@ -51,33 +54,18 @@ the transformers fail (for instance with "undeclared sort ViewList").
 
 ## Maude
 
-MTT's transformers are Maude **module transformers** (`make M' is RPO[M]
-endm`). They are not in a Maude release yet: MTT needs a development build
-of Maude that has them. The RPO search also needs that Maude's SMT support
-with Yices 2 (`metaCheck`), which the builds for macOS and Linux include.
-
-`SE-RPO[M]` and `POLY[M]` in Maude also need Maude-SE's `metaSmtCheck`,
-which returns models. No Maude has both; {src}`se-rpo/maude-se/` has the
-patches and scripts that build one (`build-se.sh`; `build-se-mcsat.sh` also
-links Yices with MCSAT, for the nonlinear arithmetic of `POLY[M]`). Only the
-examples of `SE-RPO[M]` and `POLY[M]` and `run-tests.sh --se` need it:
-`mtt.py`, `poly.py` and `se-rpo.py` do their solving in Python.
+MTT's transformers are Maude **module transformers** (`make M' is T[M]
+endm`). They are not in Maude's numbered releases (3.5.1 and earlier), but in
+its alpha versions from alpha 165 on. MTT is checked with **alpha 167**,
+from [github.com/maude-lang/Maude/releases/tag/Alpha167](https://github.com/maude-lang/Maude/releases/tag/Alpha167),
+with builds for Linux x86-64 and macOS (Apple silicon and Intel). Each zip
+holds `maude` and its library (`prelude.maude`, ...), to be kept in one
+folder; set `MAUDE` to the path of `maude` in it. The README's installation
+steps show the commands.
 
 ## Python
 
-Python 3 runs `mtt.py`, `termination.py` and the checks;
-`poly.py` and `se-rpo.py` also need the packages
-[`maude-se`](https://github.com/maude-se/maude-se) and `z3-solver` (Z3's
-Python bindings; `maude-se` does not install them). Make a virtualenv in
-`poly/`, where `mtt.py` looks for it:
-
-    python3 -m venv poly/.venv
-    poly/.venv/bin/pip install maude-se z3-solver
-
-`poly.py --solver yices` also needs the `yices` package with a `libyices`
-built with MCSAT, and `--solver cvc5` the `cvc5` package; the default, Z3,
-needs neither. `se-rpo.py` runs with the same Python (or its own
-`se-rpo/.venv`).
+Python 3 (3.8 or later) runs `mtt.py`; it needs no packages.
 
 ## AProVE
 
@@ -112,8 +100,22 @@ command line (`brew install colima docker`): `muterm-local.sh` starts Colima
 when it is not running. The image is also archived on Zenodo (record
 22045719), as a file for `docker load -i`.
 
-`--tools muterm-web` sends the problem to MU-TERM's web server instead; it
-is never used unless asked for.
+MU-TERM's reader of Maude/OBJ syntax fails on every module, with or without
+equations (`Missing field in record construction trsEquations`), in this
+image and in older builds; `mtt.py` always gives it TPDB problems.
+
+## NaTT
+
+[NaTT](https://github.com/AkihisaYamada/NaTT) (Nagoya Termination Tool) runs
+in a small image built from its sources, for the host's architecture
+(native on Apple silicon), with Z3:
+
+    backends/natt-docker/build.sh
+
+{src}`backends/natt-local.sh` runs it, under Docker as MU-TERM (Colima on
+macOS). NaTT reads no text format: {src}`backends/trs2xtc.py` converts the TPDB
+problem to XTC, the TPDB's XML format. `mtt.py` gives NaTT the problems without conditions under full
+rewriting, AC and C axioms included.
 
 ## Versions checked
 
@@ -121,11 +123,10 @@ MTT 2.0 has been run and tested with these versions; others may work.
 
 | Program | Version |
 |---|---|
-| Maude with module transformers | development build of 2026-11-23 (`maude --version`: `git-a47ee0`), macOS arm64 |
-| Maude with Maude-SE | `alpha166+se`, built with {src}`se-rpo/maude-se/` (Maude-SE 0.0.4) |
+| Maude with module transformers | alpha 167 (`maude --version`: `alpha167`), macOS arm64; earlier, the development build of 2026-11-23 (`git-a47ee0`) |
 | Python | 3.12.12 |
-| `maude-se` / `z3-solver` | 0.0.4 / 4.13.0.0 and 5.5.0.0 (also `yices` 1.1.6, `cvc5` 1.4.0 for `poly.py --solver`) |
 | AProVE | release `master_2026_02_15`, on OpenJDK 23.0.1 |
 | Yices 2 | 2.7.0 (for the shim) |
 | MU-TERM | image `raulgut/muterm-image:term-comp2025` (MU-TERM 5.0) |
+| NaTT | 2.2, commit `eed88db` (2026-10-08), with Z3 from Debian 12 |
 | Docker / Colima | 29.10.1 / 0.10.3 (macOS, Apple silicon) |

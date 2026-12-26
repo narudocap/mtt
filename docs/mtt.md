@@ -1,140 +1,242 @@
 # Running MTT: mtt.py
 
-{src}`mtt.py` is MTT's entry point. Given a file and the name of a module in
-it, it checks that the module is in MTT's scope, then tries one method after
-the other, from the one whose proof is of most use to the one of least, and
-stops at the first that proves that the equations terminate:
+    python3 mtt.py FILE MODULE [options]
 
-    python3 mtt.py FILE MODULE
+`FILE` is loaded as Maude loads it, with the files it loads; a `quit` in it
+(or in a file it loads) is not obeyed: the file is read up to it, which is
+what Maude reads of it ({src}`mttload.py`).
 
-`FILE` is loaded as Maude loads it, with the files it loads. A `quit` in it
-(or in a file it loads) would end the Maude sessions of the steps, so the
-steps load the file up to that `quit`, which is what Maude reads of it
-({src}`mttload.py`); the same holds for `poly.py`, `se-rpo.py` and
-`termination.py`.
+What is checked: the equations of the module (as MTT 1.5's `check
+termination functional part`); with `--all`, for a system module, its
+equations and its rules together, as MTT 1.5's `check termination` did:
+every rule becomes an equation (`RL2EQ`), and the whole is proved
+terminating ([What is checked](routes.md#what-is-checked) says why that is
+enough and not necessary).
 
-The file is loaded as Maude loads it (its `load` commands too); a `quit` at
-its end is ignored.
-
-## The chain
-
-```
-                     MODULE
-                       |
-   (0) analysis: owise equations, built-in operators
-       with arguments, variable left sides? --yes--> UNSUPPORTED
-                       | no
-       features: memberships, identities, conditions, assoc/comm axioms
-                       |
-   (1) rpo       RPO[M]                        --proved--> YES (an RPO, for NuITP)
-                 (MB2OS, UNRAVEL, ID-REMOVE inside, when needed)
-                       | not proved
-   (2) poly      poly.py                       --proved--> YES (an interpretation, for MTA)
-                 (MB2OS, ID-REMOVE inside, when needed)
-                       | not proved
-   (3) poly-rpo  poly.py --mode poly-rpo       --proved--> YES (interpretations, then an RPO)
-                 (MB2OS, ID-REMOVE inside, when needed)
-                       | not proved
-   (4) external  termination.py: ID-REMOVE?, MB2OS?, OS2U,
-                 then UNRAVEL(all) with conditions and axioms together,
-                 or conditions as an oriented CTRS;
-                 AProVE || MU-TERM, first YES or NO --YES--> YES (the tool's proof)
-                       | NO, MAYBE, TIMEOUT
-                    UNKNOWN
-```
-
-Each step is the tool of its page ([RPO](rpo.md), [POLY](poly.md),
-[external tools](external.md)); `mtt.py` decides from the module's features
-which transformations each one gets, runs each in its own process with a time
-limit, and gives their results in one form.
-
-A step is **skipped** when what it needs is not installed (`POLY` without a
-Python with `maude-se`; `external` without AProVE and MU-TERM: see
-`python3 mtt.py --check`), and **not applicable** when its tool does not take
-the module.
+The equations of the modules it imports count too (the module is
+flattened), and so do the equations of `BOOL` when it is included, as it is
+by default.
 
 ## Options
 
-`--methods rpo,poly,poly-rpo,external`
-: the steps to try (default: all of them), always in the order of the chain.
+`--all`
+: for a system module, check its equations and rules together (default:
+  its equations).
 
-`--timeout S`
-: seconds per step (default 60). For `external`, the time each tool gets;
-  the transformations before it get as much again.
+`--routes R1,R2,...`
+: the routes to try, as MTT 1.5's paths of transformations (default: every
+  feasible one; see [The routes](routes.md)): `nosorts`, `nosorts+unravel`,
+  `os2u`, `os2u+unravel`, `nosorts+innermost`, `nosorts+innermost+cs`,
+  `nosorts+cs`, `nosorts+unravel+cs`. A route that does not apply to the
+  module is left out all the same. To prove termination of rewriting, not
+  of Maude's strategy, name the routes without `+innermost` and `+cs`.
 
 `--tools aprove,muterm`
-: the external tools, run in parallel (default: those available).
-  `muterm-web` sends the problem to MU-TERM's web server, and is only used
-  when named.
+: the tools to run, comma-separated, of `aprove`, `muterm` and `natt`
+  (default: those available).
 
-`--innermost`
-: the external tools prove innermost termination, Maude's strategy, where
-  that is sound (see [external tools](external.md#innermost)).
+`--timeout S`
+: seconds per run of a tool (default 60); the transformations of a route get
+  that and 60 more.
 
-`--all`
-: run every step, also after one has proved the module (to compare them).
+`--jobs N`
+: runs of the tools at a time (default 6); the others wait.
+
+`--keep-going`
+: do not stop at the first `YES`: every route and tool runs to its end (to
+  compare them).
+
+`--proof FILE`
+: write the proof to `FILE` instead of printing it ([The proof](#the-proof)).
 
 `--out DIR`
-: keep the proofs in `DIR`: `MODULE.rpo.maude` (the module with its RPO),
-  `MODULE.poly.json`, `MODULE.poly-rpo.json` (the interpretations, and what
-  each proves), `MODULE.external.txt` (the tool's proof) and the TPDB problems
-  given to the tools (`MODULE.TOOL.trs`).
+: keep, in `DIR`, the TPDB problem of each route (`MODULE.ROUTE.trs`) and
+  the proof (`MODULE.proof.txt`).
 
 `--json`
 : the result as one JSON object.
 
 `-v`, `--verbose`
-: the messages of each step (the equations not proved, the transformations
-  applied) and the route of the external step.
+: the routes left out and why, the runs stopped, the warnings of loading
+  the file.
 
 `--check`
-: what is installed, with versions, and which external tools can run.
+: what is installed, with versions, and which tools can run.
 
 ## What it gives
 
-For {src}`examples/external/swap-ren.maude`, with every step:
-
-    python3 mtt.py examples/external/swap-ren.maude SWAP-REN --all -v
+First the module's features and its routes, with the transformers of each;
+then a line for each answer of a tool, as it comes; with a `YES`, the proof
+([below](#the-proof)); then the answer. The outputs in these pages leave
+the proof out.
 
 ```
-MTT 2.0: SWAP-REN in examples/external/swap-ren.maude
-  scope     ok             2 equations, no memberships, no identities, no assoc/comm (0.1 s)
-  rpo       not-proved     no order: every order contradicts some equation (0.1 s)
-      Warning: RPO: no order given: the best order found contradicts this equation (r >= l, or a
-          condition side >= l), which no extension of it can orient:
-          [ren] r(n(X:S)) = n(r(sw(X:S)))
-  poly      partial        1 of 2 equations proved (0.2 s)
-      input: SWAP-REN
-  poly-rpo  proved         2 equations removed by interpretations (2 rounds), RPO proves the other 0 (0.2 s)
-      input: SWAP-REN
-  external  proved         YES by aprove (steps OS2U; 2 rules) (0.8 s)
-      route: OS2U
-answer: YES: the equations of SWAP-REN terminate (proved by poly-rpo)
+MTT 2.0: NAT-AC in examples/nat-ac.maude
+  module  27 equations (3 conditional), subsorts, identities, assoc/comm axioms
+  route nosorts+unravel   ID-REMOVE NOSORTS UNRAVEL(all)
+  route os2u+unravel      ID-REMOVE OS2U UNRAVEL(all)
+  not nosorts             conditions and assoc/comm axioms together: no tool takes both
+  not nosorts+cs          no strategy leaves an argument unevaluated
+  not nosorts+innermost   not sound with subsorts or memberships, identities, conditions, assoc/comm axioms
+  not nosorts+innermost+cs every operator evaluates all its arguments: +innermost
+  not os2u                conditions and assoc/comm axioms together: no tool takes both
+  nosorts+unravel        aprove   YES         1.8 s
+  os2u+unravel           muterm   STOPPED     1.8 s
+  nosorts+unravel        muterm   STOPPED     1.8 s
+  os2u+unravel           aprove   STOPPED     1.8 s
+answer (1.9 s): YES: the equations of NAT-AC terminate (route nosorts+unravel, AProVE)
 ```
 
-{src}`examples/nat-id-loop.maude` is a module whose equations do not
-terminate (`s M + N = s (M + N)` with `0` the identity of `_+_` rewrites `s 0`
-to itself): every step fails, `rpo` with a warning naming the variant
-`s M = s M`, and the answer is `UNKNOWN`. No step proves non-termination.
+Each tool's answer is one of `YES`, `NO`, `MAYBE`, `TIMEOUT`, `ERROR` and
+`STOPPED` (stopped because a route was proved, or because the other tool
+answered `NO` on the same problem).
 
-Each step ends with one status:
+The answer is `YES` (with the route and the tool), `NO` (likewise),
+`UNKNOWN`, `UNSUPPORTED` or `ERROR` (for instance, no such module in the
+file); the exit status is 0, 4, 1, 2 or 3. A `NO` comes only from the route
+`nosorts`, when that route changes nothing and its problem rewrites exactly
+as the module does ({ref}`When a NO is the module's <no-answer>`). Any
+other `NO` is about the transformed system, and says nothing about the
+module: the answer is then `UNKNOWN`. A `YES` on a `+innermost`, `+innermost+cs` or `+cs` route proves
+that Maude's evaluation terminates (with its strategy), not that every
+rewriting does: the answer says so. When a route for full rewriting
+answers `YES` up to three seconds after one of those, its answer is
+preferred.
 
-| Status | Meaning |
-|---|---|
-| `proved` | the step proves that the equations terminate |
-| `partial` | an order or interpretation that proves some equations, not all |
-| `not-proved` | no proof (for `external`, the tools' answers: a `NO` says nothing about the module, since the transformations add rewrites) |
-| `not-applicable` | the step's tool does not take the module |
-| `skipped` | what the step needs is not installed |
-| `timeout`, `error` | no answer in time; the step failed |
+An `advisory:` line, before the answer, says when `BOOL`, included by
+default, is all that stands in the way: its sort and its special operators
+`_==_` and `_=/=_` keep a `NO` from being the module's, or its assoc/comm
+axioms, with the conditions, rule `nosorts` out. If the module does not use
+`BOOL`, `set include BOOL off .` before it removes them (and
+`protecting TRUTH-VALUE .` gives back the sort `Bool` with `true` and
+`false`, which is enough for the conditions, though not for a `NO`, which
+needs one sort).
 
-The answer is `YES` (proved, by the step named), `UNKNOWN`, `UNSUPPORTED`
-(out of scope: `owise` equations, built-in operators with arguments) or
-`ERROR` (for instance, no such module in the file); the exit status is 0, 1,
-2 or 3.
+With `--json`, the object has `answer`, `by` (`route` and `tool`), `checked`
+(`equations`, or `equations and rules`), `features`, `routes` (one per
+route: its `steps`, the summary of its problem, `rules`, `conditional`,
+`theory`, `strategy`, and the `answers` of the tools, with their times),
+`excluded` (the routes left out, and why), `proof` (the text below) and
+`seconds`.
 
-With `--json`, the object has `answer`, `by` (the step that proved it),
-`features` (`equations`, `conditional`, `memberships`, `identities`,
-`axioms`), and `stages`, one per step run, each with `stage`, `status`,
-`summary`, `seconds` and `details` (the step's own result: the module with
-its RPO, the interpretations, the external tools' answers and proof).
+## The proof
+
+With a `YES` comes a proof, printed before the answer, or written to the
+file `--proof` names. It is plain text, in five parts:
+
+1. the route, step by step, with why each step preserves termination
+   downwards (if its result terminates, what it takes does), the writing of
+   the TPDB problem, and, on a strategy route, why the strategy covers
+   Maude's evaluation;
+2. the names of the problem: each TPDB name with the operator of the last
+   module it stands for (`cons` for `_:_`, `n0` for `0`, ...);
+3. the problem given to the tool;
+4. the tool's proof, as it gives it (AProVE's in its plain-text format,
+   MU-TERM's in its own), which says which techniques it used and, for each,
+   the orderings or interpretations found;
+5. the conclusion.
+
+For `LAZY` (abridged):
+
+```
+Termination proof by MTT 2.0
+
+Claim: the equations of LAZY (.../examples/lazy.maude)
+terminate under Maude's strategies (innermost context-sensitive).
+Route nosorts+innermost+cs, proved by AProVE.
+
+1. From the module to a rewrite system. Each step preserves termination
+downwards: if its result terminates, so does what it takes.
+
+  1.1 NOSORTS
+      The sorts are forgotten: one sort, every variable matches every term,
+      ...
+  1.2 The TPDB problem
+      ...
+  1.3 The strategy
+      Each strategy is a list of arguments followed by the top (as
+      if_then_else_fi's, strat (1 0)), so each of Maude's steps is an
+      innermost step of context-sensitive rewriting with the arguments of the
+      strategies as replacement map.
+
+2. The names of the problem (TPDB name: operator of the last module, arity).
+
+  cons             _:_/2
+  from             from/1
+  ...
+
+3. The problem given to AProVE.
+
+  (VAR N S)
+  (STRATEGY INNERMOST)
+  (STRATEGY CONTEXTSENSITIVE
+    (cons 1)
+    (from 1)
+    ...
+  )
+  (RULES
+    from(N) -> cons(N,from(s(N)))
+    hd(cons(N,S)) -> N
+    tl(cons(N,S)) -> S
+  )
+
+4. The proof of AProVE that the problem terminates.
+
+  YES
+  ...
+  Innermost Termination of the given CSR could be proven:
+
+  (0) CSR
+  (1) CSDependencyPairsProof [EQUIVALENT, 0 ms]
+  ...
+
+5. Conclusion: the problem terminates (innermost, context-sensitive), so, by
+1, the equations of LAZY terminate under Maude's strategies (innermost
+context-sensitive).
+```
+
+The replacement map lists every operator of the problem: an operator
+without a `strat` attribute has all its arguments, as Maude's default
+strategy evaluates them all.
+
+## Examples
+
+    python3 mtt.py examples/coins.maude COINS --all        # equations and rules
+    python3 mtt.py examples/coins.maude COINS-LOOP         # its equations; its rules loop
+    python3 mtt.py examples/lazy.maude LAZY                # a strategy: nosorts+innermost+cs
+    python3 mtt.py examples/nat-id-loop.maude NAT-ID-LOOP  # does not terminate
+
+{src}`examples/coins.maude`:
+
+```
+MTT 2.0: COINS in examples/coins.maude
+  module  4 equations, 2 rules, subsorts, identities, assoc/comm axioms
+  route nosorts           ID-REMOVE NOSORTS RL2EQ
+  route os2u              ID-REMOVE RL2EQ OS2U
+  os2u                   aprove   YES         2.8 s
+answer (3.1 s): YES: the equations and rules of COINS terminate (route os2u, AProVE)
+```
+
+{src}`examples/lazy.maude`, where `_:_` does not evaluate its second
+argument (`strat (1 0)`), so that the infinite stream `from(N)` is only
+unfolded on demand:
+
+```
+MTT 2.0: LAZY in examples/lazy.maude
+  module  3 equations, lazy strategies (_:_)
+  route nosorts           NOSORTS
+  route nosorts+innermost+cs NOSORTS
+  route nosorts+cs        NOSORTS
+  nosorts+innermost+cs   aprove   YES         1.1 s
+  nosorts+cs             aprove   YES         1.4 s
+  nosorts+innermost+cs   muterm   YES         1.5 s
+  nosorts+cs             muterm   YES         1.6 s
+  nosorts                aprove   NO          1.8 s
+answer (1.9 s): YES: the equations of LAZY terminate, under Maude's strategies (innermost context-sensitive) (route nosorts+innermost+cs, AProVE)
+```
+
+Rewriting everywhere does not terminate (`NO` on `nosorts`); Maude's
+evaluation, which does not rewrite inside the second argument of `_:_`,
+does. Each strategy is a list of arguments followed by the top, so Maude's
+steps are innermost context-sensitive ones (`+innermost+cs`); `+cs` proves
+it too.

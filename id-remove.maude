@@ -33,6 +33,8 @@
 ---- equations or rules whose left side is a single variable. Equations with
 ---- owise are fine.
 
+---- The core: all the functions of the transformation on modules; the entry point
+---- is ID-REMOVE at the end.
 fmod ID-REMOVE-CORE is
   inc MODULE-TRANSFORMER .
   pr CONVERSION .
@@ -87,6 +89,7 @@ fmod ID-REMOVE-CORE is
   ---- Statement selectors (FM-EXT-DECL)
   ------------------------------------------------------------------------------
 
+  ---- Selectors on rules and on equations; cond is nil for an unconditional one.
   ops lhs rhs : Rule -> Term .
   op cond : Rule -> Condition .
   op atts : Rule -> AttrSet .
@@ -116,6 +119,7 @@ fmod ID-REMOVE-CORE is
   eq T << none = T .
   eq C:Constant << Subst = C:Constant .
   eq V << ((V <- T) ; Subst) = T .
+  ---- a variable outside the domain stays
   eq V << Subst = V [owise] .
   eq F[TL] << Subst = F[TL << Subst] .
 
@@ -137,6 +141,7 @@ fmod ID-REMOVE-CORE is
 
   op unfresh : Rule Substitution -> Rule .
   op unfresh : Equation Substitution -> Equation .
+  ---- one case per statement shape; the renaming is computed from all the variables of the statement
   ceq unfresh(rl T => T' [AtS] ., Subst') = (rl T << Subst => T' << Subst [AtS] .)
     if Subst := unfreshSubst(vars(T) vars(T'), Subst') .
   ceq unfresh(crl T => T' if Cond [AtS] ., Subst')
@@ -176,11 +181,13 @@ fmod ID-REMOVE-CORE is
   op unfreshSubst : QidList Substitution -> Substitution .
   op unfreshSubst : QidList Substitution QidList Substitution -> Substitution .
   eq unfreshSubst(QIL, Subst') = unfreshSubst(QIL, Subst', nonFreshNames(QIL), none) .
+  ---- OPT: the names used so far, growing with each new one; Subst: the renaming built so far
   ceq unfreshSubst(V QIL, Subst', OPT, Subst)
     = unfreshSubst(QIL, Subst', OPT QI,
         (V <- qid(string(QI) + ":" + string(getType(V)))) ; Subst)
     if isFresh(V) /\ not V inDom Subst
    /\ QI := chooseName(V, Subst', OPT) .
+  ---- owise: V is not fresh, or is already renamed
   eq unfreshSubst(QI QIL, Subst', OPT, Subst) = unfreshSubst(QIL, Subst', OPT, Subst) [owise] .
   eq unfreshSubst(nil, _, _, Subst) = Subst .
 
@@ -228,6 +235,7 @@ fmod ID-REMOVE-CORE is
   ---- Module setters / adders (FM-UNIT, fmod/mod only)
   ------------------------------------------------------------------------------
 
+  ---- idrSetX(M, X) replaces one component of M, for fmod, mod, fth and th.
   op idrSetOps : Module OpDeclSet -> Module .
   eq idrSetOps(fmod H is IL sorts SS . SSDS _ MAS EqS endfm, ODS')
     = fmod H is IL sorts SS . SSDS ODS' MAS EqS endfm .
@@ -283,6 +291,7 @@ fmod ID-REMOVE-CORE is
   eq setImports(th H is _ sorts SS . SSDS OPDS MAS EqS RlS endth, IL')
     = th H is IL' sorts SS . SSDS OPDS MAS EqS RlS endth .
 
+  ---- addX(X, M) puts X together with what M already has.
   op addOps : OpDeclSet Module -> Module .
   eq addOps(ODS, M) = idrSetOps(M, ODS getOps(M)) .
 
@@ -300,10 +309,12 @@ fmod ID-REMOVE-CORE is
   ---- Input checks (FM CHECK-INPUT-MODULE)
   ------------------------------------------------------------------------------
 
+  ---- true if some operator has the attribute
   op nonValidAttrs : OpDeclSet AttrSet -> Bool .
   eq nonValidAttrs(op _ : _ -> _ [At _] . _, At _) = true .
   eq nonValidAttrs(_, _) = false [owise] .
 
+  ---- true if some statement has a single variable as left side
   op singleVbleInLHSs : RuleSet -> Bool .
   eq singleVbleInLHSs(rl V => _ [_] . _) = true .
   eq singleVbleInLHSs(crl V => _ if _ [_] . _) = true .
@@ -358,6 +369,8 @@ fmod ID-REMOVE-CORE is
   ---- statements of M are computed with the identities of all the operators
   ---- of FM, those of the imported modules included: with _,_ of SET{Nat}
   ---- (id: empty), eq f((N, S)) = N gets the variant f(N) = N.
+  ---- inside out: equations and rules become their variants, then subsumed rules and
+  ---- equations are dropped, matching in the flattened module without ids
   eq removeIdsIn(M, M')
     = moreGeneralEqs(moreGeneralRls(
         setRls(
@@ -380,6 +393,7 @@ fmod ID-REMOVE-CORE is
     = mod F is IL sorts SS . SSDS ODS MAS EqS RlS endm .
   eq descentModule(M) = M [owise] .
 
+  ---- one statement at a time; the tuple holds its left side and the terms its condition binds
   eq getVariants(M, M', Rl RlS)
     = getRlVariants(M', getVariants#(M, M', makeTuple(lhs(Rl), cond(Rl))),
                     rhs(Rl), cond(Rl), atts(Rl))
@@ -402,10 +416,15 @@ fmod ID-REMOVE-CORE is
   op collectVariants : Module Term Nat Variant? -> VariantTripleSet .
   eq collectVariants(M, T, N)
     = collectVariants(M, T, N, metaGetIrredundantVariant(M, T, empty, 0, N)) .
+  ---- keep the variant number N and ask for number s N
   eq collectVariants(M, T, N, {T', Subst, N', _:Parent, _:Bool})
     = {T', Subst, N', none, false} | collectVariants(M, T, s N) .
+  ---- no more variants
   eq collectVariants(M, T, N, V?) = empty [owise] .
 
+  ---- unconditional statement: a tuple with only the left side; the next equation is for a
+  ---- conditional one, where TL are the variant's values for the terms the condition binds.
+  ---- Terms are normalized in M, which has the ids, so that identity elements collapse.
   eq getRlVariants(M, ({'@<@_@>@[T], Subst, _:Nat, _:Parent, _:Bool} | VtS), T', nil, AtS)
     = unfresh(rl getTerm(metaNormalize(M, T))
          => getTerm(metaNormalize(M, T' << Subst)) [AtS] ., Subst)
@@ -417,6 +436,7 @@ fmod ID-REMOVE-CORE is
       getRlVariants(M, VtS, T', Cond, AtS) .
   eq getRlVariants(_, empty, _, _, _) = none .
 
+  ---- the same for equations
   eq getEqVariants(M, ({'@<@_@>@[T], Subst, _:Nat, _:Parent, _:Bool} | VtS), T', nil, AtS)
     = unfresh(eq getTerm(metaNormalize(M, T))
          = getTerm(metaNormalize(M, T' << Subst)) [AtS] ., Subst)
@@ -450,6 +470,7 @@ fmod ID-REMOVE-CORE is
   eq tupleTermList(nil) = empty .
 
   op makeCond : TermList Condition Substitution -> Condition .
+  ---- => and := take the variant's value for the term they bind from TL; = and : are only instantiated
   eq makeCond((T, TL), T' => T'' /\ Cond, Subst)
     = (T' << Subst) => T /\ makeCond(TL, Cond, Subst) .
   eq makeCond((T, TL), T' := T'' /\ Cond, Subst)
@@ -485,6 +506,7 @@ fmod ID-REMOVE-CORE is
         tuplingOps(M, getEqs(M), getRls(M)),
         addSorts('Tuple, M')) .
 
+  ---- a variable of the kind, so that the identity equations apply at any sort of the kind
   op kindVar : Module Type Qid -> Qid .
   eq kindVar(M, Tp, QI) = qid(string(QI) + ":" + string(getKind(M, Tp))) .
 
@@ -508,6 +530,7 @@ fmod ID-REMOVE-CORE is
       else none
       fi
       idEqs(M, ODS) .
+  ---- id: both identities, only the left one if comm
   eq idEqs(M, op F : Tp _ -> _ [id(T) AtS] . ODS)
     = if comm idrIn AtS
       then (eq F[T, kindVar(M, Tp, 'X)] = kindVar(M, Tp, 'X) [variant] .)
@@ -524,8 +547,10 @@ fmod ID-REMOVE-CORE is
       else none
       fi
       idEqs(M, ODS) .
+  ---- operators with no identity
   eq idEqs(_, _) = none [owise] .
 
+  ---- drops the three identity attributes of each operator
   op removeIds : OpDeclSet -> OpDeclSet .
   eq removeIds(op F : TpL -> Tp [id(_) AtS] . ODS)
     = removeIds(op F : TpL -> Tp [AtS] . ODS) .
@@ -535,6 +560,7 @@ fmod ID-REMOVE-CORE is
     = removeIds(op F : TpL -> Tp [AtS] . ODS) .
   eq removeIds(ODS) = ODS [owise] .
 
+  ---- one tupling operator per statement: kind of the left side, then the kinds of the bound terms
   op tuplingOps : Module EquationSet RuleSet -> OpDeclSet .
   op tuplingOps : Module EquationSet -> OpDeclSet .
   op tuplingOps : Module RuleSet -> OpDeclSet .
@@ -556,6 +582,7 @@ fmod ID-REMOVE-CORE is
       tuplingOps(M, RlS) .
   eq tuplingOps(_, (none).RuleSet) = none .
 
+  ---- arityCond and tupleId see the same terms as tupleTermList: those of => and := conditions
   op arityCond : Module Condition -> TypeList .
   eq arityCond(M, _ => T' /\ Cond) = getKind(M, leastSort(M, T')) arityCond(M, Cond) .
   eq arityCond(M, T := _ /\ Cond) = getKind(M, leastSort(M, T)) arityCond(M, Cond) .
@@ -591,6 +618,7 @@ fmod ID-REMOVE-CORE is
   op $moreGeneral : Module Rule Rule -> Bool .
   op $moreGeneral : Module Condition Condition Term Term -> Bool .
 
+  ---- the encoding operators take arguments of any sort (poly), and give sort @@@
   eq moreGeneralEqs(M, M')
     = $moreGeneralEqs(
         M,
@@ -608,6 +636,8 @@ fmod ID-REMOVE-CORE is
                addSorts('@@@, M')),
         getRls(M), getRls(M)) .
 
+  ---- first set: statements still to examine; second: those kept. A statement with a more
+  ---- general one in the second set leaves both; owise: nothing more to drop, M gets the kept ones
   ceq $moreGeneralEqs(M, M', Eq EqS, Eq Eq' EqS')
     = $moreGeneralEqs(M, M', EqS, Eq' EqS')
     if $moreGeneral(M', Eq', Eq) .
@@ -618,6 +648,8 @@ fmod ID-REMOVE-CORE is
     if $moreGeneral(M', Rl', Rl) .
   eq $moreGeneralRls(M, M', RlS, RlS') = setRls(M, RlS') [owise] .
 
+  ---- $moreGeneral(M, S, S') is true if S is more general than S'; the two terms accumulate the
+  ---- encodings of S and S', one conjunct per condition
   eq $moreGeneral(M, Eq, Eq')
     = sameKind(M, leastSort(M, lhs(Eq)), leastSort(M, lhs(Eq')))
       and-then
@@ -653,6 +685,7 @@ fmod ID-REMOVE-CORE is
                    '@/\@['@-@[T1], T],
                    '@/\@['@-@[T2], T']) .
 
+  ---- conditions of the same shape, all consumed: T matches T'; owise (next equation): different shape
   eq $moreGeneral(M, nil, nil, T, T') = metaMatch(M, T, T', nil, 0) =/= noMatch .
   eq $moreGeneral(M, Cond1, Cond2, T, T') = false [owise] .
 
@@ -717,10 +750,14 @@ fmod ID-REMOVE is
 
   eq id-remove(nil, _, _, _, _, _) = {nil, nil} .
 
+  ---- owise equations below: they apply when the cases above (no module, options) do not
   ceq id-remove(_, OPT, _, _, _, _)
     = {nil, warning("ID-REMOVE does not take options.")}
     if OPT =/= nil .
 
+  ---- The result of the checked removal: the module with its imports transformed, or
+  ---- the warnings if a check failed. owise, so that the cases above (no module,
+  ---- options) take precedence.
   ceq id-remove(M, nil, _, _, _, FM:Module)
     = {setImports(M', idrImports(getImports(M))), nil}
     if M :: SModule or M :: STheory /\ {M', nil} := removeIdsCheckedIn(M, FM) [owise] .

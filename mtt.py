@@ -1,501 +1,53 @@
 #!/usr/bin/env python3
-"""MTT 2.0: does the equational part of a Maude module terminate?
+"""MTT 2.0, the Maude Termination Tool: do the equations of a Maude module
+terminate, and, with --all, its equations and rules together?
 
 Usage:
-    python3 mtt.py FILE MODULE [--methods rpo,poly,poly-rpo,external]
-                   [--timeout S] [--tools aprove,muterm] [--innermost]
-                   [--all] [--out DIR] [--json] [--verbose]
+    python3 mtt.py FILE MODULE [--all] [--routes R1,R2,...]
+                   [--tools aprove,muterm,natt] [--timeout S] [--jobs N]
+                   [--keep-going] [--proof FILE] [--out DIR] [--json] [-v]
     python3 mtt.py --check
 
-The single entry point to the tools of MTT. It follows the chain of the
-documentation (docs/getting-started.md, "The workflow"), each step only if
-the previous ones did not prove the module:
+MTT 1.5's approach, rebuilt: the module is taken by module transformers
+that preserve termination downwards (ID-REMOVE, NOSORTS, RL2EQ, MB2OS,
+OS2U, UNRAVEL) to rewrite systems in the TPDB format, which AProVE, MU-TERM
+and NaTT prove. Where MTT 1.5 followed one path of transformations, chosen by the
+user, MTT 2.0 builds every feasible route at once and runs the tools on all
+of them in parallel: the first YES wins (backends/termination.py describes
+the routes). --routes still chooses some.
 
-  0. analysis   the module exists; it is in scope (no owise equations, no
-                built-in operators with arguments, no variable left sides);
-                its features, which decide the steps below: memberships,
-                identity attributes, conditional equations, assoc/comm axioms
-  1. rpo        RPO[M] (rpo.maude): a recursive path ordering; it applies
-                MB2OS (memberships), UNRAVEL (matching conditions) and
-                ID-REMOVE (identities) itself, when needed
-  2. poly       poly.py --mode poly: a linear polynomial interpretation;
-                it applies MB2OS (memberships) and ID-REMOVE (identities)
-                itself, as RPO does
-  3. poly-rpo   poly.py --mode poly-rpo: interpretations remove equations,
-                RPO proves the rest; the same transformations
-  4. external   backends/termination.py: ID-REMOVE, MB2OS, OS2U and, with
-                conditions and axioms together, UNRAVEL(all); then AProVE
-                and MU-TERM in parallel, the first YES or NO wins
+The answer is YES (with the route and the tool that proved it), NO (a NO
+on the route nosorts when that route changes nothing: see no_transfer in
+backends/termination.py), UNKNOWN (no YES), UNSUPPORTED (built-in operators
+with arguments, or a variable left side) or ERROR; the exit status is 0, 4,
+1, 2 or 3. With a YES or a NO comes the proof, printed before the answer, or
+written to the file --proof names: the route, why each of its steps is
+sound, the problem and the tool's proof. Any other NO from a tool says
+nothing about the module: the transformations add rewrites.
 
-Every step runs in its own process, with a time limit (--timeout, per
-step). The answer is YES (some step proved that the equations terminate;
-"by" says which), UNKNOWN (none did), UNSUPPORTED (out of scope) or ERROR.
-The exit status is 0, 1, 2 and 3 for them.
+This file only reads the options and prints: termination.termination() does
+the work, calling log() for each event (show_event prints it) and announce()
+once the routes are chosen; answer_line() and bool_advisory() word the end.
 
---out DIR keeps the proofs: the module with its RPO (MODULE.rpo.maude), the
-interpretations (MODULE.poly.json, MODULE.poly-rpo.json), the external
-tool's proof and the TPDB problems (MODULE.external.txt, MODULE.*.trs).
-
-Where the programs are (Maude, Python with maude-se, AProVE, Yices 2,
-docker): mttenv.py; --check says what is found.
+Where the programs are (Maude, AProVE, Yices 2, docker): mttenv.py;
+--check says what is found.
 """
 import argparse
 import json
 import os
 import pathlib
-import re
-import signal
 import subprocess
 import sys
-import tempfile
 import textwrap
-import time
 
 ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'backends'))
 import mttenv                                         # noqa: E402
-from mttload import loadable                          # noqa: E402
+import termination                                    # noqa: E402
 
-METHODS = ['rpo', 'poly', 'poly-rpo', 'external']
-EXIT = {'YES': 0, 'UNKNOWN': 1, 'UNSUPPORTED': 2, 'ERROR': 3}
-
-
-# ---------------------------------------------------------------------------
-# Processes
-# ---------------------------------------------------------------------------
-
-def run(cmd, timeout, cwd=None, env=None):
-    """Run cmd; (exit code, output with stderr, timed out)."""
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                         text=True, cwd=cwd, env=env, start_new_session=True)
-    try:
-        out, _ = p.communicate(timeout=timeout)
-        return p.returncode, out, False
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(p.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        out, _ = p.communicate()
-        return None, out or '', True
-
-
-def maude_batch(text, timeout, advise=False):
-    """Run Maude (MAUDE, without MAUDE_LIB) on text, a file of commands."""
-    with tempfile.TemporaryDirectory(prefix='mtt-') as d:
-        f = pathlib.Path(d) / 'mtt-run.maude'
-        f.write_text(text + '\nquit\n')
-        cmd = [mttenv.maude(), '-no-banner', '-no-tecla'] + ([] if advise else ['-no-advise']) + [str(f)]
-        return run(cmd, timeout, cwd=str(ROOT))
-
-
-def big_stack():
-    """The largest stack allowed, inherited by Maude: the metalevel
-    recursion on large modules is deep."""
-    import resource
-    _, hard = resource.getrlimit(resource.RLIMIT_STACK)
-    try:
-        resource.setrlimit(resource.RLIMIT_STACK, (hard, hard))
-    except (ValueError, OSError):
-        pass
-
-
-def marker(name):
-    return "red in QID : 'MTT-%s ." % name
-
-
-def after(out, name):
-    """The output after the reduction of marker name (what the commands
-    after it printed), or None if Maude did not get there."""
-    m = re.search(r"^result Qid: 'MTT-%s\n" % re.escape(name), out, re.M)
-    return out[m.end():] if m else None
-
-
-def results(out):
-    """The results of the reductions in out, in order (continuation lines
-    joined)."""
-    res = []
-    for m in re.finditer(r'^result [^:\n]*: (.*(?:\n {4}.*)*)', out, re.M):
-        res.append(re.sub(r'\n\s+', ' ', m.group(1)).strip())
-    return res
-
-
-def maude_strings(text):
-    return [s.replace('\\"', '"') for s in re.findall(r'"((?:[^"\\]|\\.)*)"', text)]
-
-
-def last_json(out):
-    for line in reversed(out.strip().splitlines()):
-        line = line.strip()
-        if line.startswith('{'):
-            try:
-                return json.loads(line)
-            except ValueError:
-                pass
-    return None
-
-
-def tail(out, n=1500):
-    return out[-n:].strip()
-
-
-def stage(name, status, summary, t0, **details):
-    return {'stage': name, 'status': status, 'summary': summary,
-            'seconds': round(time.time() - t0, 2), 'details': details}
-
-
-# ---------------------------------------------------------------------------
-# 0. Analysis
-# ---------------------------------------------------------------------------
-
-CHECK_MODULE = """
-fmod MTT-CHECK is
-  pr TPDB-OUT .
-  pr OS2U .
-  var E : Equation .
-  var Es : EquationSet .
-  var Mb : MembAx .
-  var Mbs : MembAxSet .
-  op mttEqs : EquationSet -> Nat .
-  eq mttEqs(none) = 0 .
-  eq mttEqs(E Es) = s mttEqs(Es) .
-  op mttCeqs : EquationSet -> Nat .
-  eq mttCeqs(none) = 0 .
-  eq mttCeqs((ceq T:Term = T':Term if C:Condition [A:AttrSet] .) Es) = s mttCeqs(Es) .
-  eq mttCeqs(E Es) = mttCeqs(Es) [owise] .
-  op mttMbs : MembAxSet -> Nat .
-  eq mttMbs(none) = 0 .
-  eq mttMbs(Mb Mbs) = s mttMbs(Mbs) .
-endfm
-"""
-
-
-def analyse(file, module, timeout):
-    """Whether the module exists, is in scope, and its features."""
-    q = "upModule('%s, true)" % module
-    eqs = 'removeNonExec(getEqs(%s))' % q
-    terms = [
-        "upModule('%s, false) :: Module" % module,
-        'mttEqs(%s)' % eqs,
-        'mttCeqs(%s)' % eqs,
-        'mttMbs(getMbs(%s))' % q,
-        'hasIds(getOps(%s))' % q,
-        'tpdbAxioms(%s)' % q,
-        # the scope: RPO's messages, but for memberships (MB2OS removes them)
-        'rpoVarLhsMsg(%s, rpoVarLhsEqs(%s)) rpoOwiseMsg(%s, rpoOwiseEqs(%s)) '
-        'rpoSpecialMsg(rpoSpecialNames(getOps(%s), none))' % (q, eqs, q, eqs, q),
-    ]
-    text = '\n'.join([
-        'load %s' % (ROOT / 'backends' / 'tpdb.maude'),
-        'load %s' % (ROOT / 'os2u.maude'),
-        marker('LOADED'),
-        'load %s' % file,
-        marker('FILE'),
-        CHECK_MODULE,
-        "red in MTT-CHECK : upModule('%s, false) :: Module ." % module,
-    ])
-    code, out, timed_out = maude_batch(text, timeout)
-    if timed_out:
-        raise RuntimeError('Maude did not load the module in %s s' % timeout)
-    loaded = after(out, 'LOADED')
-    if loaded is None:
-        raise RuntimeError('Maude could not load MTT (is MAUDE a Maude with module transformers, '
-                           'and MAUDE_LIB unset?):\n' + tail(out))
-    fileout = loaded[:loaded.find("result Qid: 'MTT-FILE")] if "'MTT-FILE" in loaded else loaded
-    file_warnings = [b.split('\n')[0] for b in message_blocks(fileout, 'Warning')]
-    r = results(after(out, 'FILE') or '')
-    if not r or r[-1] != 'true':
-        raise RuntimeError('no module %s in the file%s' % (
-            module, ('; Maude said:\n' + '\n'.join(file_warnings[:10])) if file_warnings else ''))
-    # the module is there: now the features
-    text2 = text + '\n' + '\n'.join('red in MTT-CHECK : %s .' % t for t in terms[1:])
-    code, out, timed_out = maude_batch(text2, timeout)
-    r = results(after(out, 'FILE') or '')[1:]
-    if timed_out or len(r) != len(terms) - 1:
-        raise RuntimeError('the analysis of %s failed:\n%s' % (module, tail(out)))
-    nat = lambda s: int(re.sub(r'\D', '', s) or 0)
-    feats = {
-        'equations': nat(r[0]),
-        'conditional': nat(r[1]),
-        'memberships': nat(r[2]),
-        'identities': r[3] == 'true',
-        'axioms': r[4] == 'true',
-    }
-    scope = [] if r[5].endswith('nil') or r[5] == '(nil).SystemMsgList' else \
-        [re.sub(r'^RPO: no order given: RPO does not handle', 'MTT does not handle', x) for x in maude_strings(r[5])]
-    return feats, scope, file_warnings
-
-
-def describe(feats):
-    f = feats
-    parts = ['%d equation%s' % (f['equations'], '' if f['equations'] == 1 else 's')]
-    if f['conditional']:
-        parts[0] += ' (%d conditional)' % f['conditional']
-    parts.append('%d membership%s' % (f['memberships'], '' if f['memberships'] == 1 else 's')
-                 if f['memberships'] else 'no memberships')
-    parts.append('identity attributes' if f['identities'] else 'no identities')
-    parts.append('assoc/comm axioms' if f['axioms'] else 'no assoc/comm')
-    return ', '.join(parts)
-
-
-def external_route(feats):
-    """The steps of termination.py for these features (the diagram)."""
-    steps = (['ID-REMOVE'] if feats['identities'] else []) + \
-            (['MB2OS'] if feats['memberships'] else []) + ['OS2U']
-    if feats['conditional'] or feats['memberships']:
-        # MB2OS turns memberships into conditional equations
-        steps.append('UNRAVEL(all)' if feats['axioms'] else 'oriented CTRS')
-    return steps
-
-
-# ---------------------------------------------------------------------------
-# 1. RPO
-# ---------------------------------------------------------------------------
-
-def result_name(module, suffix):
-    return '%s-%s' % (module, suffix) if re.fullmatch(r'[A-Za-z0-9_-]+', module) else 'MTT-%s-RESULT' % suffix
-
-
-def message_blocks(text, kind):
-    """The messages of kind (Warning, Advisory) in text, each with the
-    Advisory lines that follow it (the equations it names)."""
-    blocks, cur = [], None
-    for line in text.splitlines():
-        # without Maude's location of the command ("mtt-run.maude", line 4 (make ...): )
-        line = re.sub(r'^(Warning|Advisory): "[^"]*", line \d+ \([^)]*\): ', r'\1: ', line)
-        if line.startswith(kind + ':') and not line.startswith('Advisory:   '):
-            cur = [line]
-            blocks.append(cur)
-        elif cur is not None and line.startswith('Advisory:   '):
-            cur.append('  ' + line[len('Advisory:'):].strip())
-        elif cur is not None and line.startswith('    '):          # Maude's line breaks
-            cur[-1] += ('' if cur[-1].endswith('(') else ' ') + line.strip()
-        else:
-            cur = None
-    return ['\n'.join(b) for b in blocks]
-
-
-def step_rpo(file, module, feats, timeout, out_dir):
-    t0 = time.time()
-    name = result_name(module, 'RPO')
-    text = '\n'.join([
-        'load %s' % (ROOT / 'rpo.maude'),
-        'load %s' % file,
-        marker('RPO'),
-        'make %s is RPO[%s] endm' % (name, module),
-        marker('SHOW'),
-        'show all %s .' % name,
-    ])
-    code, out, timed_out = maude_batch(text, timeout, advise=True)
-    if timed_out:
-        return stage('rpo', 'timeout', 'no answer in %s s' % timeout, t0)
-    made = after(out, 'RPO')
-    if made is None:
-        return stage('rpo', 'error', 'Maude failed', t0, output=tail(out))
-    made_text = made[:made.find("result Qid: 'MTT-SHOW")] if "'MTT-SHOW" in made else made
-    shown = after(out, 'SHOW') or ''
-    warnings = [b for b in message_blocks(made_text, 'Warning') if re.search(r'\bRPO: ', b)]
-    advisories = [b for b in message_blocks(made_text, 'Advisory') if re.search(r'\bRPO: ', b)]
-    m = re.search(r'^(fmod|fth|mod|th) .*?^end(fm|th|m)\b', shown, re.M | re.S)
-    applied = [s for s, key in (('ID-REMOVE', 'identities were removed'), ('MB2OS', 'memberships were replaced'),
-                                ('UNRAVEL', 'unraveled')) if any(key in a for a in advisories)]
-    details = {'applied': applied, 'warnings': warnings, 'advisories': advisories}
-    if warnings or not m:
-        why = 'no order: every order contradicts some equation'
-        if not m and not warnings:
-            why = 'no result'
-            details['output'] = tail(out)
-        return stage('rpo', 'not-proved', why, t0, **details)
-    unproved = [a for a in advisories if 'does not prove' in a]
-    if out_dir:
-        path = pathlib.Path(out_dir) / ('%s.rpo.maude' % module)
-        path.write_text(m.group(0) + '\n')
-        details['written'] = str(path)
-    details['module'] = m.group(0)
-    if unproved:
-        n = sum(a.count('\nAdvisory:   ') for a in unproved)
-        return stage('rpo', 'partial', 'an order, but %s equation%s not proved' % (n or 'some', '' if n == 1 else 's'),
-                     t0, **details)
-    return stage('rpo', 'proved', 'every equation decreases in the RPO written into %s' % name, t0, **details)
-
-
-# ---------------------------------------------------------------------------
-# 2, 3. POLY, POLY+RPO
-# ---------------------------------------------------------------------------
-
-def python_with_maude_se():
-    """The Python for poly.py, or the reason why there is none."""
-    py = mttenv.get('MTT_PYTHON')
-    if not py:
-        return None, 'no Python with maude-se: set MTT_PYTHON, or create poly/.venv (see the installation)'
-    code, out, timed_out = run([py, '-c', 'import maudeSE, z3'], 60)
-    if code != 0:
-        return None, '%s cannot import maudeSE and z3: pip install maude-se z3-solver' % py
-    return py, None
-
-
-def step_poly(mode, file, module, feats, timeout, out_dir, work, python, call_timeout):
-    t0 = time.time()
-    cmd = [python, str(ROOT / 'poly' / 'poly.py'), file, module, '--mode', mode, '--json',
-           '--timeout', str(call_timeout)]
-    code, out, timed_out = run(cmd, timeout, cwd=str(ROOT / 'poly'))
-    details = {}
-    if timed_out:
-        return stage(mode, 'timeout', 'no answer in %s s' % timeout, t0, **details)
-    res = last_json(out)
-    if res is None:
-        return stage(mode, 'error', 'poly.py failed', t0, output=tail(out), **details)
-    details['result'] = res
-    expr = module                         # poly.py applies MB2OS and ID-REMOVE, as RPO does
-    for step in res.get('steps', []):
-        expr = '%s[%s]' % (step, expr)
-    details['input'] = expr
-    if 'unsupported' in res:
-        return stage(mode, 'not-applicable', ' '.join(maude_strings(res['unsupported'])) or res['unsupported'],
-                     t0, **details)
-    if out_dir:
-        path = pathlib.Path(out_dir) / ('%s.%s.json' % (module, mode))
-        path.write_text(json.dumps(res, indent=1) + '\n')
-        details['written'] = str(path)
-    eqs, unproved = res.get('eqs', 0), res.get('unproved', 0)
-    if mode == 'poly':
-        if unproved == 0 and res.get('interpretation'):
-            return stage(mode, 'proved', 'a linear interpretation over the naturals >= %s proves every equation'
-                         % res.get('min'), t0, **details)
-        if res.get('interpretation'):
-            return stage(mode, 'partial', '%d of %d equations proved' % (eqs - unproved, eqs), t0, **details)
-        return stage(mode, 'not-proved', 'no interpretation found', t0, **details)
-    removed = sum(len(r) for r in res.get('removed', []))
-    if unproved == 0:
-        rounds = len(res.get('removed', []))
-        return stage(mode, 'proved', '%d equation%s removed by interpretations (%d round%s), RPO proves the other %d'
-                     % (removed, '' if removed == 1 else 's', rounds, '' if rounds == 1 else 's', res.get('left', 0)),
-                     t0, **details)
-    return stage(mode, 'not-proved', '%d removed by interpretations; RPO does not prove %d of the other %d'
-                 % (removed, unproved, res.get('left', 0)), t0, **details)
-
-
-# ---------------------------------------------------------------------------
-# 4. External tools
-# ---------------------------------------------------------------------------
-
-def available_tools():
-    """The external tools that can run here, and why the others cannot."""
-    sys.path.insert(0, str(ROOT / 'backends'))
-    import termination                                  # noqa: E402 (needs MAUDE: imports poly)
-    ok, why = [], {}
-    for t in ('aprove', 'muterm'):
-        w = termination.tool_missing(t)
-        if w:
-            why[t] = w
-        else:
-            ok.append(t)
-    return ok, why
-
-
-def step_external(file, module, feats, timeout, out_dir, tools, innermost):
-    t0 = time.time()
-    details = {'route': external_route(feats), 'tools': tools}
-    if not tools:
-        return stage('external', 'skipped', 'no external tool available (see mtt.py --check)', t0, **details)
-    cmd = [sys.executable, str(ROOT / 'backends' / 'termination.py'), file, module, '--tools', ','.join(tools),
-           '--timeout', str(timeout), '--json'] + (['--innermost'] if innermost else []) + \
-          (['--keep', str(out_dir)] if out_dir else [])
-    # the transformations take time too
-    code, out, timed_out = run(cmd, timeout * 2 + 120, cwd=str(ROOT / 'backends'))
-    if timed_out:
-        return stage('external', 'timeout', 'no answer in %s s' % (timeout * 2 + 120), t0, **details)
-    res = last_json(out)
-    if res is None:
-        return stage('external', 'error', 'termination.py failed', t0, output=tail(out), **details)
-    details['result'] = {k: v for k, v in res.items() if k != 'proof'}
-    details['route'] = res.get('steps', details['route'])
-    if out_dir and res.get('proof'):
-        path = pathlib.Path(out_dir) / ('%s.external.txt' % module)
-        path.write_text(res['proof'])
-        details['written'] = str(path)
-    a = res.get('answer')
-    what = 'steps %s; %s rules%s' % (' '.join(res.get('steps', [])), res.get('rules', '?'),
-                                     ', conditional' if res.get('conditional') else '')
-    if a == 'YES':
-        details['proof'] = res.get('proof', '')
-        return stage('external', 'proved', 'YES by %s (%s)' % (res.get('by'), what), t0, **details)
-    if a == 'UNSUPPORTED':
-        return stage('external', 'not-applicable', ' '.join(maude_strings(res.get('unsupported', ''))), t0, **details)
-    if a == 'ERROR' and 'error' in res:
-        return stage('external', 'error', res['error'], t0, **details)
-    answers = ', '.join('%s %s' % kv for kv in res.get('answers', {}).items())
-    note = ' (a NO says nothing about the module: the transformations add rewrites)' if a == 'NO' else ''
-    return stage('external', 'not-proved', '%s (%s)%s' % (answers, what, note), t0, **details)
-
-
-# ---------------------------------------------------------------------------
-# The chain
-# ---------------------------------------------------------------------------
-
-def mtt(file, module, methods=METHODS, timeout=60, tools=None, innermost=False, run_all=False, out_dir=None,
-        poly_call_timeout=20, log=None):
-    t0 = time.time()
-    big_stack()
-    file = str(pathlib.Path(file).resolve())
-    res = {'file': file, 'module': module, 'answer': 'UNKNOWN', 'by': None, 'stages': []}
-    say = log or (lambda s: None)
-
-    def add(s):
-        res['stages'].append(s)
-        say(s)
-        if s['status'] == 'proved' and res['by'] is None:
-            res['answer'], res['by'] = 'YES', s['stage']
-
-    if not pathlib.Path(file).is_file():
-        res['answer'], res['error'] = 'ERROR', 'no file %s' % file
-        return res
-    if out_dir:
-        pathlib.Path(out_dir).mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='mtt-') as work:
-        chain(loadable(file), module, methods, timeout, tools, innermost, run_all, out_dir,
-              poly_call_timeout, work, res, add, t0)
-    res['seconds'] = round(time.time() - t0, 2)
-    return res
-
-
-def chain(file, module, methods, timeout, tools, innermost, run_all, out_dir, poly_call_timeout, work, res,
-          add, t0):
-    # 0. the module, its scope and its features
-    a0 = time.time()
-    try:
-        feats, scope, file_warnings = analyse(file, module, max(timeout, 60))
-    except RuntimeError as e:
-        res['answer'], res['error'] = 'ERROR', str(e)
-        return
-    res['features'] = feats
-    if file_warnings:
-        res['file_warnings'] = file_warnings
-    if scope:
-        add(stage('scope', 'unsupported', ' '.join(scope), a0))
-        res['answer'] = 'UNSUPPORTED'
-        return
-    add(stage('scope', 'ok', describe(feats), a0))
-    python, no_python = None, None
-    for m in METHODS:
-        if m not in methods:
-            continue
-        if res['by'] and not run_all:
-            break
-        s0 = time.time()
-        if m == 'rpo':
-            add(step_rpo(file, module, feats, timeout, out_dir))
-        elif m in ('poly', 'poly-rpo'):
-            if python is None and no_python is None:
-                python, no_python = python_with_maude_se()
-            if no_python:
-                add(stage(m, 'skipped', no_python, s0))
-                continue
-            add(step_poly(m, file, module, feats, timeout, out_dir, work, python,
-                          min(poly_call_timeout, timeout)))
-        elif m == 'external':
-            use = available_tools()[0] if tools is None else tools
-            add(step_external(file, module, feats, timeout, out_dir, use, innermost))
+EXIT = {'YES': 0, 'UNKNOWN': 1, 'UNSUPPORTED': 2, 'ERROR': 3, 'NO': 4}
+TOOL_NAMES = termination.TOOL_NAMES
 
 
 # ---------------------------------------------------------------------------
@@ -504,11 +56,11 @@ def chain(file, module, methods, timeout, tools, innermost, run_all, out_dir, po
 
 def version_line(cmd, timeout=60):
     try:
-        code, out, timed_out = run(cmd, timeout)
-    except OSError as e:
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
         return None, str(e)
-    first = next((l.strip() for l in out.splitlines() if l.strip()), '')
-    return code, first
+    first = next((l.strip() for l in p.stdout.splitlines() if l.strip()), '')
+    return p.returncode, first
 
 
 def check():
@@ -520,27 +72,21 @@ def check():
     m = mttenv.get('MAUDE')
     if m:
         code, v = version_line([m, '--version'])
-        c2, out, _ = maude_batch('load %s\n%s' % (ROOT / 'rpo.maude', marker('OK')), 120)
-        loads = after(out, 'OK') is not None and 'Warning' not in out
+        loads, why = True, ''
+        try:
+            s = termination.Maude()
+            out = s.run('\n'.join('load %s' % (ROOT / f) for f in termination.TRANSFORMERS))
+            s.close()
+            if 'Warning' in out:
+                loads, why = False, out.strip()[-300:]
+        except Exception as e:                                  # noqa: BLE001
+            loads, why = False, str(e)[-300:]
         row('MAUDE', code == 0 and loads,
-            '%s (version %s)%s' % (m, v, '' if loads else '; cannot load rpo.maude: ' + tail(out, 300)))
+            '%s (version %s)%s' % (m, v, '' if loads else '; cannot load the transformers: ' + why))
         ok = ok and code == 0 and loads
     else:
         row('MAUDE', False, 'not found: required (set MAUDE, or put maude on the PATH)')
         ok = False
-    ms = mttenv.get('MAUDE_SE')
-    if ms:
-        code, v = version_line([ms, '--version'])
-        row('MAUDE_SE', code == 0, '%s (version %s); only for run-tests.sh --se' % (ms, v))
-    else:
-        row('MAUDE_SE', False, 'not set; only for run-tests.sh --se and the SE-RPO[M], POLY[M] examples')
-    py = mttenv.get('MTT_PYTHON')
-    if py:
-        code, v = version_line([py, '-c', 'import sys, importlib.metadata as m; print(sys.version.split()[0], '
-                                '" ".join("%s %s" % (p, m.version(p)) for p in ("maude-se", "z3-solver")))'])
-        row('MTT_PYTHON', code == 0, '%s (%s)' % (py, v) if code == 0 else '%s: no maude-se (%s)' % (py, v))
-    else:
-        row('MTT_PYTHON', False, 'not found: POLY and POLY+RPO are skipped (create poly/.venv)')
     j = mttenv.get('JAVA')
     code, v = version_line([j, '-version']) if j else (None, '')
     row('JAVA', bool(j) and code == 0, '%s (%s)' % (j, v) if j else 'not found: no AProVE')
@@ -552,14 +98,16 @@ def check():
     d = mttenv.get('DOCKER')
     if d:
         code, v = version_line([d, '--version'])
-        row('DOCKER', code == 0, '%s (%s); MU-TERM image %s' % (d, v, mttenv.get('MUTERM_IMAGE')))
+        row('DOCKER', code == 0, '%s (%s)' % (d, v))
     else:
-        row('DOCKER', False, 'not found: no MU-TERM')
-    try:
-        tools, why = available_tools()
-        row('external tools', bool(tools), ', '.join(tools) if tools else '; '.join(why.values()))
-    except Exception as e:                                  # noqa: BLE001
-        row('external tools', False, str(e))
+        row('DOCKER', False, 'not found: no MU-TERM, no NaTT')
+    for t in termination.TOOLS:
+        why = termination.tool_missing(t)
+        row(TOOL_NAMES[t], not why, why or 'available')
+    tools = termination.tools_available()
+    row('external tools', bool(tools), ', '.join(tools) if tools else
+        'none: MTT needs at least one of %s' % ', '.join(TOOL_NAMES[t] for t in termination.TOOLS))
+    ok = ok and bool(tools)
     w = max(len(r[1]) for r in rows)
     for mark, name, text in rows:
         print('%s %s  %s' % (mark, name.ljust(w), text))
@@ -568,80 +116,176 @@ def check():
 
 
 # ---------------------------------------------------------------------------
+# Output
+# ---------------------------------------------------------------------------
 
-def show_stage(s, verbose):
-    line = '  %-9s %-14s %s (%.1f s)' % (s['stage'], s['status'], s['summary'], s['seconds'])
-    print(line, flush=True)
-    d = s.get('details', {})
+def show_event(e, verbose):
+    """A line when a route is built, fails, or a tool answers."""
+    if 'tool' in e:
+        if e['answer'] == 'STOPPED' and not verbose:
+            return
+        print('  %-22s %-8s %-8s %6.1f s' % (e['route'], e['tool'], e['answer'], e['seconds']), flush=True)
+        return
+    st = e.get('status')
+    if st in ('error', 'stopped') and (verbose or st == 'error'):
+        print('  %-22s %s: %s' % (e['route'], st, e.get('error', '').strip().splitlines()[-1][:100]
+                                  if e.get('error', '').strip() else ''), flush=True)
+    elif st == 'duplicate' and verbose:
+        print('  %-22s the same problem as %s' % (e['route'], e['same_as']), flush=True)
+    elif st == 'no tool' and verbose:
+        print('  %-22s no tool takes its problem' % e['route'], flush=True)
+
+
+def show_routes(res, verbose):
+    rs = res.get('routes_planned', [])
+    for r in rs:
+        print('  route %-17s %s' % (r['route'], ' '.join(r['steps']) or '(no transformation)'))
     if verbose:
-        for key in ('warnings', 'advisories'):
-            for b in d.get(key, []):
-                for k, line in enumerate(b.split('\n')):
-                    print(textwrap.fill(line, 100, initial_indent='      ' + ('  ' if k else ''),
-                                        subsequent_indent='          '))
-        if d.get('route'):
-            print('      route: %s' % ' '.join(d['route']))
-        if d.get('input') and d['input'] != '':
-            print('      input: %s' % d['input'])
-        if d.get('output'):
-            print('      ' + d['output'].replace('\n', '\n      '))
-    if d.get('written'):
-        print('      written: %s' % d['written'])
+        for name, why in sorted(res.get('excluded', {}).items()):
+            print('  not %-19s %s' % (name, why))
+
+
+def answer_line(res):
+    a = res['answer']
+    if a == 'YES':
+        by = res['by']
+        what = res.get('checked', 'equations')
+        under = {'innermost': ', under Maude\'s strategy (innermost)',
+                 'innermost+cs': ', under Maude\'s strategies (innermost context-sensitive)',
+                 'cs': ', under Maude\'s strategies (context-sensitive)'}.get(res.get('strategy'), '')
+        return 'YES: the %s of %s terminate%s (route %s, %s)' % (
+            what, res['module'], under, by['route'], TOOL_NAMES.get(by['tool'], by['tool']))
+    if a == 'NO':
+        by = res['by']
+        return 'NO: the %s of %s do not terminate (route %s, %s)' % (
+            res.get('checked', 'equations'), res['module'], by['route'], TOOL_NAMES.get(by['tool'], by['tool']))
+    if a == 'UNKNOWN':
+        return 'UNKNOWN: neither termination nor non-termination could be proved'
+    if a == 'UNSUPPORTED':
+        return 'UNSUPPORTED: ' + '; '.join(res.get('unsupported', []))
+    return 'ERROR: ' + res.get('error', '')
 
 
 def main():
-    ap = argparse.ArgumentParser(description='MTT 2.0: termination of the equations of a Maude module',
-                                 epilog='Steps: rpo, poly, poly-rpo, external (see the module docstring).')
+    ap = argparse.ArgumentParser(description='MTT 2.0: termination of the equations (with --all, and rules) '
+                                             'of a Maude module',
+                                 epilog='Routes: %s (see backends/termination.py).' % ', '.join(termination.ROUTE_NAMES))
     ap.add_argument('file', nargs='?')
     ap.add_argument('module', nargs='?')
     ap.add_argument('--check', action='store_true', help='say which programs are found, and exit')
-    ap.add_argument('--methods', default=','.join(METHODS),
-                    help='the steps to try, in the chain order (default: %s)' % ','.join(METHODS))
-    ap.add_argument('--timeout', type=float, default=60, help='seconds per step (default 60)')
+    ap.add_argument('--all', action='store_true',
+                    help='for a system module, check its equations and rules together (default: its equations)')
+    ap.add_argument('--routes', help='the routes to try, comma-separated (default: every feasible one)')
     ap.add_argument('--tools', default=None,
-                    help='external tools, in parallel: aprove, muterm, muterm-web (sends the problem to '
-                         'an external server). Default: aprove and muterm, those available')
-    ap.add_argument('--innermost', action='store_true', help='external tools: innermost, where sound')
-    ap.add_argument('--all', action='store_true', help='run every step, also after a proof')
-    ap.add_argument('--out', metavar='DIR', help='write the proofs to DIR')
+                    help='the tools to run, comma-separated, of aprove, muterm and natt '
+                         '(e.g. aprove,natt); default: those installed')
+    ap.add_argument('--timeout', type=float, default=60, help='seconds per tool run (default 60)')
+    ap.add_argument('--jobs', type=int, default=6, help='tool runs at a time (default 6)')
+    ap.add_argument('--keep-going', action='store_true',
+                    help='do not stop at the first YES: every route and tool to the end (to compare them)')
+    ap.add_argument('--proof', metavar='FILE',
+                    help='write the proof to FILE (default: it is printed before the answer)')
+    ap.add_argument('--out', metavar='DIR', help='keep the TPDB problems and the proof in DIR')
     ap.add_argument('--json', action='store_true', help='the result as one JSON object')
-    ap.add_argument('-v', '--verbose', action='store_true', help='the messages of each step')
+    ap.add_argument('-v', '--verbose', action='store_true', help='the routes left out, and why; failures')
     a = ap.parse_args()
     if a.check:
         sys.exit(check())
     if not a.file or not a.module:
         ap.error('FILE and MODULE are required (or --check)')
-    methods = [m.strip() for m in a.methods.split(',') if m.strip()]
-    bad = [m for m in methods if m not in METHODS]
-    if bad:
-        ap.error('unknown methods %s (known: %s)' % (', '.join(bad), ', '.join(METHODS)))
-    tools = [t.strip() for t in a.tools.split(',')] if a.tools else None
-    if not a.json:
-        print('MTT 2.0: %s in %s' % (a.module, a.file), flush=True)
-    try:
-        res = mtt(a.file, a.module, methods, a.timeout, tools, a.innermost, a.all, a.out,
-                  log=None if a.json else (lambda s: show_stage(s, a.verbose)))
-    except RuntimeError as e:
-        res = {'file': a.file, 'module': a.module, 'answer': 'ERROR', 'error': str(e)}
+    tools = [t.strip() for t in a.tools.split(',')] if a.tools else termination.tools_available()
+    unknown = [t for t in tools if t not in termination.TOOLS]
+    if unknown:
+        ap.error('unknown tool %s: --tools takes %s, comma-separated' % (', '.join(unknown), ','.join(termination.TOOLS)))
+    if not tools:
+        print('MTT 2.0: no termination tool is installed (%s); mtt.py --check says what is missing.'
+              % ', '.join(TOOL_NAMES[t] for t in termination.TOOLS), file=sys.stderr)
+        sys.exit(EXIT['ERROR'])
+    file = str(pathlib.Path(a.file).resolve())
+    termination.install_signal_handlers()     # a stopped run stops its tools too
+    if not pathlib.Path(file).is_file():
+        res = {'file': a.file, 'module': a.module, 'answer': 'ERROR', 'error': 'no file %s' % a.file}
+    else:
+        if not a.json:
+            print('MTT 2.0: %s in %s' % (a.module, a.file), flush=True)
+        state = {'shown': False}
+
+        def log(e):
+            if a.json:
+                return
+            show_event(e, a.verbose)
+
+        try:
+            res = termination.termination(file, a.module, rules=a.all, route_names=a.routes,
+                                          tools=tools, timeout=a.timeout, jobs=a.jobs, keep_going=a.keep_going,
+                                          out_dir=a.out, log=log,
+                                          announce=None if a.json else
+                                          (lambda r: announce(r, a.verbose, state)))
+        except (RuntimeError, ValueError) as e:
+            res = {'file': a.file, 'module': a.module, 'answer': 'ERROR', 'error': str(e)}
+    if a.proof and res.get('proof') and a.json:
+        pathlib.Path(a.proof).write_text(res['proof'])
     if a.json:
         print(json.dumps(res))
     else:
-        if res.get('error'):
-            print('error: ' + res['error'])
         fw = res.get('file_warnings', [])
         if fw:
-            print('  loading the file gave %d warning%s (with -v: the first ones)' % (len(fw), '' if len(fw) == 1 else 's'))
+            print('  loading the file gave %d warning%s%s' % (len(fw), '' if len(fw) == 1 else 's',
+                                                           ':' if a.verbose else ' (-v shows them)'))
             if a.verbose:
                 for w in fw[:5]:
                     print(textwrap.fill(w, 100, initial_indent='      ', subsequent_indent='          '))
-        verdict = {
-            'YES': 'YES: the equations of %s terminate (proved by %s)' % (a.module, res.get('by')),
-            'UNKNOWN': 'UNKNOWN: no step proved termination',
-            'UNSUPPORTED': 'UNSUPPORTED: out of the scope of MTT',
-            'ERROR': 'ERROR',
-        }[res['answer']]
-        print('answer: ' + verdict)
+        if res.get('tools_missing') and a.verbose:
+            for t, w in res['tools_missing'].items():
+                print('  no %s: %s' % (t, w))
+        if res.get('proof'):
+            if a.proof:
+                pathlib.Path(a.proof).write_text(res['proof'])
+                print('  proof: %s' % a.proof)
+            else:
+                print()
+                print(res['proof'])
+        if res.get('proof_written'):
+            print('  proof also in %s' % res['proof_written'])
+        adv = bool_advisory(res)
+        if adv:
+            print(textwrap.fill('advisory: ' + adv, 100, subsequent_indent='  '))
+        if res.get('seconds') is not None:
+            print('answer (%.1f s): %s' % (res['seconds'], answer_line(res)))
+        else:
+            print('answer: ' + answer_line(res))
     sys.exit(EXIT[res['answer']])
+
+
+def bool_advisory(res):
+    """When BOOL's _==_ and _=/=_ (BOOL is included by default) keep a NO on
+    route nosorts from being the module's, or BOOL's assoc/comm axioms rule
+    that route out: a hint to leave BOOL out, if the module does not use it."""
+    f = res.get('features', {})
+    if res.get('answer') in ('YES', 'NO') or not f.get('bool_specials'):
+        return ''
+    # only when BOOL is all that stands in the way: its sort and its specials
+    # block the NO, or its axioms (no other operator has any) rule nosorts out
+    no_nosorts = any(r['route'] == 'nosorts' and any(x['answer'] == 'NO' for x in r.get('answers', {}).values())
+                     for r in res.get('routes', [])) \
+        and set(f.get('no_transfer', [])) <= {'2 sorts', 'special operators with arguments'}
+    excluded = 'assoc/comm' in res.get('excluded', {}).get('nosorts', '') and not f.get('axioms_own')
+    if not (no_nosorts or excluded):
+        return ''
+    if no_nosorts:      # one sort is needed: TRUTH-VALUE would bring Bool back
+        return ('the module includes BOOL (as by default), with its sort Bool and the special operators '
+                '_==_ and _=/=_: a NO on route nosorts is then not about the module. If the module does not '
+                'use BOOL, put "set include BOOL off ." before it.')
+    return ('the module includes BOOL (as by default), whose assoc/comm axioms, with the conditions, rule '
+            'route nosorts out. If the module does not use BOOL\'s operators, put "set include BOOL off ." '
+            'before it ("protecting TRUTH-VALUE ." gives the sort Bool, true and false without them).')
+
+
+def announce(res, verbose, state):
+    """Before the routes run: the module's features and the routes."""
+    print('  module  %s' % termination.describe(res['features']), flush=True)
+    show_routes(res, verbose)
+    sys.stdout.flush()
 
 
 if __name__ == '__main__':

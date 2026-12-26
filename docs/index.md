@@ -1,25 +1,25 @@
 # MTT 2.0: the Maude Termination Tool
 
-MTT proves that the equations of a Maude functional module terminate. That
-proof is what the other tools for Maude assume: Church–Rosser checkers check
-confluence under the assumption that the equations terminate, and NuITP, the
-inductive theorem prover, uses equations and lemmas as rewrite rules only when
-they decrease in an order that makes them terminate.
+MTT proves that the equations of a Maude module terminate, and, for a system
+module, its equations and rules together. That proof is what other tools
+for Maude assume: Church–Rosser checkers check confluence assuming that the
+equations terminate, narrowing and NuITP, the inductive theorem prover, are
+complete or sound only for terminating equations, and so on.
 
-Version 2.0 rebuilds the ideas of MTT 1.5 as Maude **module transformers**,
-which can be applied, composed and tested one by one, and adds what MTT 1.5
-did not have: it *finds* orders itself and writes them into the module.
+Termination tools such as AProVE and MU-TERM prove the termination of term
+rewriting systems: unsorted, and either conditional or modulo axioms, but
+not both. A Maude module is more: sorts, subsorts and memberships,
+conditional equations and rules, associativity, commutativity and identity
+axioms, evaluation strategies. MTT takes the module, with **module
+transformers** that preserve termination downwards (if the result
+terminates, the module does), to rewrite systems that the tools read, in the
+format of the Termination Problems Database (TPDB), and asks them.
 
-| Tool | What it gives | Who can use the result |
-|---|---|---|
-| [`RPO[M]`](rpo.md) | a recursive path ordering, as `rpo N` and `metadata "lex (...)"` attributes | NuITP, as it is |
-| [`SE-RPO[M]`, `se-rpo.py`](#se-rpo) | the same, with the order of the SMT solver's model | NuITP |
-| [`POLY[M]`, `poly.py`](poly.md) | a polynomial interpretation, as MTA's `metadata "a1 ... an a0"`; `POLY+RPO` | MTA, for linear ones |
-| [`termination.py`](external.md) | AProVE's or MU-TERM's answer and proof | a `YES` proves termination |
-
-The answers are of decreasing use: an RPO that NuITP uses, an interpretation
-that MTA checks, a `YES` from an external tool. [`mtt.py`](mtt.md) tries them
-in that order, and stops at the first proof:
+There are several ways to get there: the sorts can be forgotten or put into
+the names of the operators, the conditions kept or unraveled, Maude's
+evaluation strategy used or not. MTT 1.5 followed one of them, which the
+user chose; MTT 2.0 builds all those that apply to the module, and runs the
+tools on all of them in parallel. The first `YES` wins:
 
     python3 mtt.py FILE MODULE
 
@@ -30,9 +30,7 @@ in that order, and stops at the first proof:
 installation
 getting-started
 mtt
-rpo
-poly
-external
+routes
 transformers
 examples
 testing

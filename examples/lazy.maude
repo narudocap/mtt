@@ -1,0 +1,25 @@
+---- python3 mtt.py examples/lazy.maude LAZY -v
+---- An evaluation strategy: _:_ does not evaluate its second argument, so
+---- the infinite stream from(N) is never unfolded beyond what is needed.
+---- Rewriting from(N) everywhere does not terminate; Maude's evaluation
+---- does, and the context-sensitive routes prove it (the strat attribute as
+---- a replacement map): nosorts+innermost+cs (each strategy is a list of
+---- arguments followed by the top, so Maude's steps are innermost
+---- context-sensitive ones) and nosorts+cs.
+
+set include BOOL off .
+
+fmod LAZY is
+  sorts Nat Stream .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op _:_ : Nat Stream -> Stream [ctor strat (1 0)] .
+  op from : Nat -> Stream .
+  op hd : Stream -> Nat .
+  op tl : Stream -> Stream .
+  var N : Nat .
+  var S : Stream .
+  eq from(N) = N : from(s N) .
+  eq hd(N : S) = N .
+  eq tl(N : S) = S .
+endfm

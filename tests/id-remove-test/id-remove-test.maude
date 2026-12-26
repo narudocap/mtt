@@ -1,0 +1,250 @@
+---- env -u MAUDE_LIB $MAUDE tests/id-remove-test/id-remove-test.maude
+---- ID-REMOVE: strip id/left-id/right-id, identity eqs + variant expansion (FM351 removeIds).
+load ../../id-remove.maude
+
+---- AU subject (assoc + id)
+fmod AU-ID is
+  sort S .
+  op e : -> S .
+  op __ : S S -> S [assoc id: e] .
+  ops a b c : -> S .
+endfm
+
+---- ACU subject (assoc comm + id)
+fmod ACU-ID is
+  sort S .
+  op e : -> S .
+  op __ : S S -> S [assoc comm id: e] .
+  ops a b c : -> S .
+endfm
+
+---- AU with a user equation: variants of h(X Y)=a must appear after id-remove
+fmod AU-EQ is
+  sort S .
+  op e : -> S .
+  op __ : S S -> S [assoc id: e] .
+  op h : S -> S .
+  ops a b : -> S .
+  eq h(X:S Y:S) = a .
+endfm
+
+---- ACU with a user equation (variants via narrowing)
+fmod ACU-EQ is
+  sort S .
+  op e : -> S .
+  op __ : S S -> S [assoc comm id: e] .
+  op h : S -> S .
+  ops a b : -> S .
+  eq h(X:S Y:S) = a .
+endfm
+
+---- Rejected: equation with a lone variable as LHS
+fmod BAD-VAR-EQ is
+  sort S .
+  op a : -> S .
+  eq X:S = a .
+endfm
+
+---- Rejected: rule with a lone variable as LHS
+mod BAD-VAR-RL is
+  sort S .
+  op a : -> S .
+  rl X:S => a .
+endm
+
+------------------------------------------------------------------------------
+make AU-NOID is ID-REMOVE[AU-ID] endm
+make ACU-NOID is ID-REMOVE[ACU-ID] endm
+make AU-EQ-NOID is ID-REMOVE[AU-EQ] endm
+make ACU-EQ-NOID is ID-REMOVE[ACU-EQ] endm
+
+------------------------------------------------------------------------------
+fmod IDR-CHECKS is
+  inc META-LEVEL .
+
+  var M : Module .
+  vars ODS : OpDeclSet .
+  vars EqS EqS' : EquationSet .
+  var  AtS : AttrSet .
+  vars TpL : TypeList .
+  var  Tp : Type .
+  vars F : Qid .
+  vars T T0 T1 : Term .
+  var  Ty : Type .
+  var  V : Variable .
+
+  op hasIdAttr : OpDeclSet -> Bool .
+  eq hasIdAttr(op _ : _ -> _ [id(_) _] . _) = true .
+  eq hasIdAttr(op _ : _ -> _ [left-id(_) _] . _) = true .
+  eq hasIdAttr(op _ : _ -> _ [right-id(_) _] . _) = true .
+  eq hasIdAttr(_) = false [owise] .
+
+  op opsNoId : Module -> Bool .
+  eq opsNoId(M) = not hasIdAttr(getOps(M)) .
+
+  ---- AU: left and right unit equations after id-remove
+  op hasAuLeftUnit : Module -> Bool .
+  ceq hasAuLeftUnit(M)
+    = true
+    if EqS := getEqs(M)
+   /\ (eq '__['e.S, 'X:`[S`]] = 'X:`[S`] [variant] .) EqS' := EqS .
+  eq hasAuLeftUnit(M) = false [owise] .
+
+  op hasAuRightUnit : Module -> Bool .
+  ceq hasAuRightUnit(M)
+    = true
+    if EqS := getEqs(M)
+   /\ (eq '__['X:`[S`], 'e.S] = 'X:`[S`] [variant] .) EqS' := EqS .
+  eq hasAuRightUnit(M) = false [owise] .
+
+  op hasAuIdEqs : Module -> Bool .
+  eq hasAuIdEqs(M) = hasAuLeftUnit(M) and hasAuRightUnit(M) .
+
+  ---- ACU: single (comm) unit equation
+  op hasAcuUnit : Module -> Bool .
+  ceq hasAcuUnit(M)
+    = true
+    if EqS := getEqs(M)
+   /\ (eq '__['e.S, 'X:`[S`]] = 'X:`[S`] [variant] .) EqS' := EqS .
+  eq hasAcuUnit(M) = false [owise] .
+
+  ---- Variant expansion: most general form h(X)=a (binary form is subsumed)
+  op hasHUnitVariant : Module -> Bool .
+  ceq hasHUnitVariant(M)
+    = true
+    if EqS := getEqs(M)
+   /\ (eq 'h[V] = 'a.S [none] .) EqS' := EqS .
+  eq hasHUnitVariant(M) = false [owise] .
+
+  ---- Behavioral helpers (Bool for the test harness)
+  op rewritesTo : Module Term Term -> Bool .
+  ceq rewritesTo(M, T0, T1)
+    = true
+    if {T1, Ty} := metaRewrite(M, T0, unbounded) .
+  eq rewritesTo(M, T0, T1) = false [owise] .
+
+  op reachable : Module Term Term -> Bool .
+  eq reachable(M, T0, T1)
+    = metaSearch(M, T0, T1, nil, '*, unbounded, 0) =/= failure .
+endfm
+
+fmod IDR-AUX is
+  inc ID-REMOVE .
+
+  op auxBadVarEq : -> Bool .
+  ceq auxBadVarEq
+    = true
+    if {nil, warning("The module contains equations with single variables in their left-hand sides.")}
+         := removeIdsChecked(upModule('BAD-VAR-EQ, true)) .
+
+  op auxBadVarRl : -> Bool .
+  ceq auxBadVarRl
+    = true
+    if {nil, warning("The module contains rules with single variables in their left-hand sides.")}
+         := removeIdsChecked(upModule('BAD-VAR-RL, true)) .
+endfm
+
+---- No id / left-id / right-id attributes remain after ID-REMOVE
+red in IDR-CHECKS : opsNoId(upModule('AU-NOID, true)) == true .
+red in IDR-CHECKS : opsNoId(upModule('ACU-NOID, true)) == true .
+red in IDR-CHECKS : opsNoId(upModule('AU-EQ-NOID, true)) == true .
+red in IDR-CHECKS : opsNoId(upModule('ACU-EQ-NOID, true)) == true .
+
+red in IDR-CHECKS : hasAuIdEqs(upModule('AU-NOID, true)) == true .
+red in IDR-CHECKS : hasAcuUnit(upModule('ACU-NOID, true)) == true .
+red in IDR-CHECKS : hasHUnitVariant(upModule('AU-EQ-NOID, true)) == true .
+red in IDR-CHECKS : hasHUnitVariant(upModule('ACU-EQ-NOID, true)) == true .
+
+red in IDR-AUX : auxBadVarEq == true .
+red in IDR-AUX : auxBadVarRl == true .
+
+---- Behavioral: identity reduction agrees before/after (AU)
+red in AU-ID : e a == a .
+red in AU-NOID : e a == a .
+red in AU-ID : a e == a .
+red in AU-NOID : a e == a .
+red in AU-ID : a e b == a b .
+red in AU-NOID : a e b == a b .
+red in AU-ID : e a e b e == a b .
+red in AU-NOID : e a e b e == a b .
+
+---- Behavioral: identity reduction agrees before/after (ACU)
+red in ACU-ID : e a == a .
+red in ACU-NOID : e a == a .
+red in ACU-ID : a e b == a b .
+red in ACU-NOID : a e b == a b .
+red in ACU-ID : e a e b e c == a b c .
+red in ACU-NOID : e a e b e c == a b c .
+
+---- Behavioral: user-equation variants (constant RHS — terminating)
+red in AU-EQ : h(a e) == a .
+red in AU-EQ-NOID : h(a e) == a .
+red in AU-EQ : h(a b) == a .
+red in AU-EQ-NOID : h(a b) == a .
+red in ACU-EQ : h(a e) == a .
+red in ACU-EQ-NOID : h(a e) == a .
+red in ACU-EQ : h(a b) == a .
+red in ACU-EQ-NOID : h(a b) == a .
+
+---- SET{Nat} (an imported instantiation): id-remove-set-test.maude.
+
+---- Variant equations and narrowing rules keep their attributes. The variants
+---- computed at the metalevel use variables #n and %n, for which Maude drops
+---- the variant and narrowing attributes; ID-REMOVE renames them (#1 back to E).
+mod IDR-NARROW is
+  sorts Elt L .
+  subsort Elt < L .
+  op e : -> L .
+  ops a b c : -> Elt .
+  op __ : L L -> L [assoc comm id: e] .
+  rl a b
+    => c [narrowing] .
+  eq E:Elt E
+    = E [variant] .
+endm
+
+make IDR-NARROW-NOID is ID-REMOVE[IDR-NARROW] endm
+
+fmod IDR-NARROW-CHECKS is
+  inc META-LEVEL .
+
+  op narrowKept : -> Bool .
+  ceq narrowKept
+    = true
+    if (eq '__['E:Elt, 'E:Elt] = 'E:Elt [variant] .) _:EquationSet
+       := getEqs(upModule('IDR-NARROW-NOID, true))
+   /\ (rl '__['a.Elt, 'b.Elt] => 'c.Elt [narrowing] .) _:RuleSet
+       := getRls(upModule('IDR-NARROW-NOID, true)) .
+  eq narrowKept = false [owise] .
+endfm
+
+red in IDR-NARROW-CHECKS : narrowKept == true .
+
+---- BOOL is kept: IDR-NARROW includes it automatically, and its result
+---- includes BOOL, not ID-REMOVE[BOOL].
+fmod IDR-BOOL-CHECKS is
+  inc ID-REMOVE .
+  op boolKept : -> Bool .
+  ceq boolKept = true
+    if {M:Module, nil} := id-remove(upModule('IDR-NARROW, false), nil, empty, nil,
+                            empty, upModule('IDR-NARROW, true))
+    /\ getImports(M) = (including 'BOOL .) .
+  eq boolKept = false [owise] .
+endfm
+
+red in IDR-BOOL-CHECKS : boolKept == true .
+
+---- The variants are computed with the identities of the imported operators
+---- too: _,_ of SET{Nat} has id: empty, so f((N, S)) = N gets the variant
+---- f(N) = N, and f(3) is reduced as in IDR-IMPORTED-ID.
+fmod IDR-IMPORTED-ID is
+  protecting SET{Nat} .
+  op f : Set{Nat} -> Nat .
+  eq f((N:Nat, S:Set{Nat})) = N .
+endfm
+
+make IDR-IMPORTED-ID-NOID is ID-REMOVE[IDR-IMPORTED-ID] endm
+
+red in IDR-IMPORTED-ID-NOID : f(3) == 3 .
+
+quit

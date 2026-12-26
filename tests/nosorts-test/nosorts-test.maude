@@ -1,0 +1,120 @@
+---- env -u MAUDE_LIB $MAUDE tests/nosorts-test/nosorts-test.maude
+---- NOSORTS: forget the sorts.
+load ../../nosorts.maude
+
+fmod NOSORTS-TEST is
+  pr META-LEVEL .
+  op hasEq : EquationSet Equation -> Bool .
+  eq hasEq(E:Equation EqS:EquationSet, E:Equation) = true .
+  eq hasEq(_, _) = false [owise] .
+  op nEqs : EquationSet -> Nat .
+  eq nEqs(E:Equation EqS:EquationSet) = s nEqs(EqS:EquationSet) .
+  eq nEqs(none) = 0 .
+  op hasOp : OpDeclSet OpDecl -> Bool .
+  eq hasOp(O:OpDecl ODS:OpDeclSet, O:OpDecl) = true .
+  eq hasOp(_, _) = false [owise] .
+  op nOps : OpDeclSet -> Nat .
+  eq nOps(O:OpDecl ODS:OpDeclSet) = s nOps(ODS:OpDeclSet) .
+  eq nOps(none) = 0 .
+  op reduce : Qid Term -> Term .
+  eq reduce(Q:Qid, T:Term) = getTerm(metaReduce(upModule(Q:Qid, true), T:Term)) .
+endfm
+
+set include BOOL off .
+fmod NATS is
+  sorts Zero NzNat Nat Int .
+  subsorts Zero NzNat < Nat < Int .
+  op 0 : -> Zero [ctor] .
+  op s : Nat -> NzNat [ctor] .
+  op p : NzNat -> Nat .
+  op p : Int -> Int .
+  op _+_ : Nat Nat -> Nat [assoc comm] .
+  op _+_ : Int Int -> Int [assoc comm] .
+  op g : Nat Nat Nat -> Nat [strat (1 0)] .
+  sort Bit .
+  op g : Bit Bit Bit -> Bit [strat (2 0)] .
+  op h : Nat Nat -> Nat [strat (1 0 2 0)] .
+  op ev : Nat -> Nat .
+  sort Even .
+  subsort Even < Nat .
+  var N : Nat .
+  var Z : NzNat .
+  var I : Int .
+  mb 0 : Even .
+  eq p(s(N)) = N .
+  eq s(N) + Z = s(N + Z) .
+  eq g(N, N:Int, I) = p(N:Int) .
+  ceq ev(s(s(N))) = s(s(0)) if N : Even .
+endfm
+set include BOOL on .
+
+make NATS-NS is NOSORTS[NATS] endm
+
+---- One sort; p and _+_ declared once each; g's strategies, on two kinds,
+---- merged (both arguments, then the top); h keeps its own.
+red in NOSORTS-TEST : getSorts(upModule('NATS-NS, true)) == 'U .
+red in NOSORTS-TEST : getMbs(upModule('NATS-NS, true)) == none .
+red in NOSORTS-TEST : hasOp(getOps(upModule('NATS-NS, true)), (op 'p : 'U -> 'U [none] .)) .
+red in NOSORTS-TEST : hasOp(getOps(upModule('NATS-NS, true)), (op '_+_ : 'U 'U -> 'U [assoc comm] .)) .
+red in NOSORTS-TEST : hasOp(getOps(upModule('NATS-NS, true)), (op 'g : 'U 'U 'U -> 'U [strat(1 2 0)] .)) .
+red in NOSORTS-TEST : hasOp(getOps(upModule('NATS-NS, true)), (op 'h : 'U 'U -> 'U [strat(1 0 2 0)] .)) .
+red in NOSORTS-TEST : nOps(getOps(upModule('NATS-NS, true))) == 7 .
+---- Variables of sort U; N:Nat and N:Int in one statement stay apart; the
+---- membership condition becomes a matching condition.
+red in NOSORTS-TEST : hasEq(getEqs(upModule('NATS-NS, true)), (eq 'p['s['N:U]] = 'N:U [none] .)) .
+red in NOSORTS-TEST : hasEq(getEqs(upModule('NATS-NS, true)),
+  (eq 'g['N-Nat:U, 'N-Int:U, 'I:U] = 'p['N-Int:U] [none] .)) .
+red in NOSORTS-TEST : hasEq(getEqs(upModule('NATS-NS, true)),
+  (ceq 'ev['s['s['N:U]]] = 's['s['0.U]] if 'Z1-MB:U := 'N:U [none] .)) .
+red in NOSORTS-TEST : nEqs(getEqs(upModule('NATS-NS, true))) == 4 .
+red in NOSORTS-TEST : reduce('NATS-NS, 'p['s['0.U]]) == '0.U .
+
+---- BOOL's built-ins: equations that give every result Maude may give.
+fmod IFS is
+  sort Nat .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor iter] .
+  op f : Nat -> Nat .
+  var N : Nat .
+  eq f(s s N) = if N == 0 then 0 else f(N) fi .
+endfm
+
+make IFS-NS is NOSORTS[IFS] endm
+
+red in NOSORTS-TEST : hasOp(getOps(upModule('IFS-NS, true)), (op 'if_then_else_fi : 'U 'U 'U -> 'U [strat(1 0)] .)) .
+red in NOSORTS-TEST : hasOp(getOps(upModule('IFS-NS, true)), (op '_==_ : 'U 'U -> 'U [none] .)) .
+red in NOSORTS-TEST : hasOp(getOps(upModule('IFS-NS, true)), (op 'true : nil -> 'U [ctor] .)) .
+red in NOSORTS-TEST : hasOp(getOps(upModule('IFS-NS, true)), (op 's_ : 'U -> 'U [ctor iter] .)) .
+red in NOSORTS-TEST : hasOp(getOps(upModule('IFS-NS, true)), (op '_and_ : 'U 'U -> 'U [assoc comm] .)) .
+red in NOSORTS-TEST : hasEq(getEqs(upModule('IFS-NS, true)),
+  (eq 'f['s_^2['N:U]] = 'if_then_else_fi['_==_['N:U, '0.U], '0.U, 'f['N:U]] [none] .)) .
+red in NOSORTS-TEST : hasEq(getEqs(upModule('IFS-NS, true)), (eq '_==_['X:U, 'Y:U] = 'false.U [none] .)) .
+red in NOSORTS-TEST : hasEq(getEqs(upModule('IFS-NS, true)),
+  (eq 'if_then_else_fi['true.U, 'X:U, 'Y:U] = 'X:U [none] .)) .
+
+---- Rules are kept, in a system module; conditional memberships are refused.
+mod R is
+  sort S .
+  ops a b : -> S .
+  op f : S -> S [frozen (1)] .
+  rl f(a) => f(b) .
+endm
+
+make R-NS is NOSORTS[R] endm
+red in NOSORTS-TEST : upModule('R-NS, false) :: SModule .
+red in NOSORTS-TEST : getRls(upModule('R-NS, true)) == (rl 'f['a.U] => 'f['b.U] [none] .) .
+red in NOSORTS-TEST : hasOp(getOps(upModule('R-NS, true)), (op 'f : 'U -> 'U [frozen(1)] .)) .
+
+set include BOOL off .
+fmod CMB is
+  sorts A B .
+  subsort A < B .
+  op a : -> B .
+  op c : B -> B .
+  var X : B .
+  cmb c(X) : A if X = a .
+endfm
+set include BOOL on .
+
+make CMB-NS is NOSORTS[CMB] endm
+red in NOSORTS-TEST : upModule('CMB-NS, false) :: Module == false .

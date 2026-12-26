@@ -1,0 +1,52 @@
+---- python3 mtt.py examples/nat-ac.maude NAT-AC -v
+---- Naturals with an associative and commutative _+_ with identity 0 (and a
+---- subsort overload on NzNat), on Booleans of its own: identities (ID-REMOVE),
+---- assoc and comm axioms, conditional equations, and a matching condition
+---- that binds a variable of the right side (pred). With the axioms, the
+---- conditions cannot go to the tools as conditions: every route unravels
+---- them (UNRAVEL).
+
+set include BOOL off .
+
+fmod BOOL-EX is
+  sort Bool .
+  ops False True : -> Bool [ctor] .
+  op _or_ : Bool Bool -> Bool [assoc comm] .
+  op _and_ : Bool Bool -> Bool [assoc comm] .
+  op not : Bool -> Bool .
+  var X : Bool .
+  eq X or True = True .               eq X and True = X .
+  eq X or False = X .                 eq X and False = False .
+  eq not(True) = False .
+  eq not(False) = True .
+endfm
+
+fmod NAT-AC is
+  pr BOOL-EX .
+  sorts NzNat Nat .
+  subsort NzNat < Nat .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> NzNat [ctor] .
+  op _+_ : Nat Nat -> Nat [assoc comm id: 0] .
+  op _+_ : NzNat Nat -> NzNat [ditto] .
+  op _<=_ : Nat Nat -> Bool .
+  ops even odd : Nat -> Bool .
+  op double : Nat -> Nat .
+  ops sum ack max : Nat Nat -> Nat .
+  op dist : Nat Nat -> Nat [comm] .
+  op pred : Nat -> Nat .
+  vars M N : Nat .
+  eq s M + s N = s s (M + N) .
+  eq 0 <= N = True .
+  eq s M <= 0 = False .
+  eq s M <= s N = M <= N .
+  eq even(0) = True .                 eq odd(0) = False .
+  eq even(s N) = odd(N) .             eq odd(s N) = even(N) .
+  eq double(0) = 0 .                  eq ack(0, N) = s N .
+  eq double(s N) = s s double(N) .    eq ack(s M, 0) = ack(M, s 0) .
+  eq double(N) + M = N + N + M .      eq ack(s M, s N) = ack(M, ack(s M, N)) .
+  eq sum(M, 0) = M .                 ceq max(M, N) = N if M <= N = True .
+  eq sum(M, s N) = sum(M + s N, N) . ceq max(M, N) = M if M <= N = False .
+  eq dist(N, 0) = N .                ceq pred(N) = M if s M := N .
+  eq dist(s M, s N) = dist(M, N) .
+endfm

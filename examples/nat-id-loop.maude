@@ -1,14 +1,13 @@
----- python3 mtt.py examples/nat-id-loop.maude NAT-ID-LOOP --all -v
----- A module whose equations do not terminate, and what MTT's steps say of
----- it. The equation for _+_ is the usual one, but with 0 the identity of
----- _+_, N := 0 gives s M + 0 = s M, so s M matches it, and rewrites to
+---- python3 mtt.py examples/nat-id-loop.maude NAT-ID-LOOP -v
+---- A module whose equations do not terminate, and what MTT says of it.
+---- The equation for _+_ is the usual one, but with 0 the identity of _+_,
+---- N := 0 gives s M + 0 = s M, so s M matches it, and rewrites to
 ---- s (M + 0) = s M, forever:
 ----   red in NAT-ID-LOOP : s 0 .    does not end
----- Every order or interpretation must contradict the variant s M = s M
----- of the equation: RPO, POLY and POLY+RPO prove nothing, and AProVE and
----- MU-TERM, given the module with its identities removed (ID-REMOVE),
----- answer NO. examples/rpo/rpo-nat-ac.maude has the equation that
----- terminates: s M + s N = s s (M + N).
+---- ID-REMOVE makes the loop explicit, with the variant s M = s M of the
+---- equation, and AProVE and MU-TERM answer NO on every route: the answer
+---- is UNKNOWN (a NO is about the transformed system). examples/nat-ac.maude
+---- has the equation that terminates: s M + s N = s s (M + N).
 
 fmod NAT-ID-LOOP is
   sorts NzNat Nat .

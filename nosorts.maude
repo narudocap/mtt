@@ -1,0 +1,308 @@
+---- env -u MAUDE_LIB $MAUDE nosorts.maude
+---- NOSORTS[M]: forget the sorts of M. If the equations (and rules) of
+---- NOSORTS[M] terminate, as an unsorted rewrite system, those of M do: the
+---- unsorted statements rewrite at least as often as M's.
+----
+----   - one sort U; every operator f : S1 ... Sn -> S becomes f : U ... U -> U,
+----     the declarations of one name and arity merged into one (ad-hoc and
+----     subsort overloading alike): its axioms are those of any of them
+----     (rewriting modulo more axioms rewrites at least as often), its
+----     strategy the union of theirs (an argument any of them evaluates;
+----     none if one of them has the default strategy), its frozen arguments
+----     those frozen in all of them;
+----   - a variable X:S becomes X:U, or X-S:U when the statement has another
+----     variable named X (X:S and X:S' must stay two variables);
+----   - a constant c.S becomes c.U;
+----   - memberships are dropped (they only give sorts); a membership
+----     condition T : S becomes the matching condition Z := T, with Z fresh:
+----     T is still evaluated, its sort is not tested;
+----   - BOOL's polymorphic built-ins lose their special attributes and are
+----     given equations that rewrite at least as Maude does:
+----       if true then X else Y fi = X     if false then X else Y fi = Y
+----     with if_then_else_fi strat (1 0), Maude's strategy for it (the
+----     condition, then the top), and
+----       X == Y = true    X == Y = false    X =/= Y = true    X =/= Y = false
+----     (Maude gives one of the two; these equations give both, so that a
+----     loop of the result may not be one of M);
+----   - the other attributes of operators (prec, gather, format, special,
+----     poly, ...) are dropped; those of statements are kept but variant and
+----     narrowing.
+---- The result is flat (no imports): a functional module, or a system
+---- module when M has rules. Rejected (with a warning): conditional
+---- memberships, whose conditions Maude evaluates, and which do not fit in
+---- an unsorted module. Warned: operators with a special attribute and
+---- arguments other than BOOL's polymorphic ones (built-ins such as NAT's _+_):
+---- they lose their built-in evaluation, and the result says nothing about
+---- the terms that use them. No options.
+---- Usage: make N is NOSORTS[M] endm
+---- Documentation: docs/transformers.md; its use in MTT: docs/routes.md.
+
+fmod NOSORTS is
+  pr EXTENDED-META-LEVEL .
+  pr CONVERSION .
+  inc MODULE-TRANSFORMER .
+
+  var  M : Module .
+  vars S S' : Sort .
+  vars Tp Tp' : Type .
+  vars TpL TpL' : TypeList .
+  vars F F' : Qid .
+  vars V V' : Variable .
+  var  C : Constant .
+  vars T T' : Term .
+  var  TL : TermList .
+  var  NTL : NeTermList .
+  var  Cd : Condition .
+  vars AtS AtS' : AttrSet .
+  var  At : Attr .
+  vars ODS ODS' : OpDeclSet .
+  var  EqS : EquationSet .
+  var  RlS : RuleSet .
+  var  MbS : MembAxSet .
+  vars N N' : Nat .
+  vars NL NL' : NatList .
+  var  St : String .
+  var  QS : QidSet .
+
+  ---- Names of types, for renamed variables: kinds without backquotes.
+  op clean : String -> String .
+  eq clean(St)
+    = if find(St, "`", 0) == notFound then St
+      else substr(St, 0, find(St, "`", 0))
+           + cleanChar(substr(St, s find(St, "`", 0), 1))
+           + clean(substr(St, s s find(St, "`", 0), length(St))) fi .
+  op cleanChar : String -> String .
+  eq cleanChar(",") = "-" .
+  eq cleanChar("[") = "K-" .
+  eq cleanChar(_) = "" [owise] .
+
+  ---- us(size(TpL)) is the unsorted arity: as many U as arguments.
+  op size : TypeList -> Nat .
+  eq size(Tp TpL) = s size(TpL) .
+  eq size((nil).TypeList) = 0 .
+
+  op us : Nat -> TypeList .
+  eq us(s N) = 'U us(N) .
+  eq us(0) = nil .
+
+  ---- BOOL's polymorphic built-ins (special and poly attributes).
+  op builtin : Qid AttrSet -> Bool .
+  eq builtin(F, special(_) poly(_) AtS)
+    = F == 'if_then_else_fi or F == '_==_ or F == '_=/=_ .
+  eq builtin(_, _) = false [owise] .
+
+  ---- Operators
+  ---- The attributes kept, the identity element as an unsorted term.
+  op opAts : AttrSet -> AttrSet .
+  eq opAts(assoc AtS) = assoc opAts(AtS) .
+  eq opAts(comm AtS) = comm opAts(AtS) .
+  eq opAts(idem AtS) = idem opAts(AtS) .
+  eq opAts(id(T) AtS) = id(uT(T, none)) opAts(AtS) .
+  eq opAts(left-id(T) AtS) = left-id(uT(T, none)) opAts(AtS) .
+  eq opAts(right-id(T) AtS) = right-id(uT(T, none)) opAts(AtS) .
+  eq opAts(ctor AtS) = ctor opAts(AtS) .
+  eq opAts(iter AtS) = iter opAts(AtS) .
+  eq opAts(memo AtS) = memo opAts(AtS) .
+  eq opAts(strat(NL) AtS) = strat(NL) opAts(AtS) .
+  eq opAts(frozen(NL) AtS) = frozen(NL) opAts(AtS) .
+  ---- Any other attribute (prec, gather, format, special, poly, ...) is dropped.
+  eq opAts(_) = none [owise] .
+
+  ---- The declarations, one per name and arity.
+  ---- ODS' accumulates the merged declarations; addOp puts each new one in.
+  op uOps : OpDeclSet OpDeclSet -> OpDeclSet .
+  eq uOps((op F : TpL -> Tp [AtS] .) ODS, ODS')
+    = uOps(ODS, addOp((op F : us(size(TpL)) -> 'U
+                        [if builtin(F, AtS) and F == 'if_then_else_fi then strat(1 0) else opAts(AtS) fi] .),
+                     ODS')) .
+  eq uOps(none, ODS') = ODS' .
+
+  ---- A declaration of the same name and arity as one in the set is merged into it.
+  op addOp : OpDecl OpDeclSet -> OpDeclSet .
+  eq addOp((op F : TpL -> 'U [AtS] .), (op F : TpL -> 'U [AtS'] .) ODS)
+    = (op F : TpL -> 'U [merge(AtS, AtS')] .) ODS .
+  eq addOp(O:OpDecl, ODS) = O:OpDecl ODS [owise] .
+
+  ---- Merging the attributes of two declarations.
+  op merge : AttrSet AttrSet -> AttrSet .
+  eq merge(AtS, AtS') = union(flags(AtS), flags(AtS')) stratM(AtS, AtS') frozenM(AtS, AtS') .
+
+  ---- flags: the attributes that are neither strat nor frozen; merged by union, the other two by stratM and frozenM.
+  op flags : AttrSet -> AttrSet .
+  eq flags(strat(_) AtS) = flags(AtS) .
+  eq flags(frozen(_) AtS) = flags(AtS) .
+  eq flags(AtS) = AtS [owise] .
+
+  op union : AttrSet AttrSet -> AttrSet .
+  eq union(AtS, At AtS') = if inAts(At, AtS) then union(AtS, AtS') else union(At AtS, AtS') fi .
+  eq union(AtS, none) = AtS .
+  op inAts : Attr AttrSet -> Bool .
+  eq inAts(At, At AtS) = true .
+  eq inAts(_, _) = false [owise] .
+
+  ---- Both with a strategy: the union of their arguments, then the top;
+  ---- otherwise the default strategy (every argument).
+  op stratM : AttrSet AttrSet -> AttrSet .
+  eq stratM(strat(NL) AtS, strat(NL') AtS')
+    = if NL == NL' then strat(NL) else strat(unionNL(args(NL), args(NL')) 0) fi .
+  eq stratM(_, _) = none [owise] .
+
+  ---- Frozen only if frozen in both: the intersection of the positions, none if empty.
+  op frozenM : AttrSet AttrSet -> AttrSet .
+  eq frozenM(frozen(NL) AtS, frozen(NL') AtS')
+    = if interNL(NL, NL') == nil then none else frozen(interNL(NL, NL')) fi .
+  eq frozenM(_, _) = none [owise] .
+
+  ---- args: the argument positions of a strategy, without the 0 (the top).
+  op args : NatList -> NatList .
+  eq args(0 NL) = args(NL) .
+  eq args(s N NL) = s N args(NL) .
+  eq args(nil) = nil .
+
+  ---- Union and intersection of lists of positions.
+  op unionNL : NatList NatList -> NatList .
+  eq unionNL(NL, N NL') = if occursNL(N, NL) then unionNL(NL, NL') else unionNL(NL N, NL') fi .
+  eq unionNL(NL, nil) = NL .
+  op interNL : NatList NatList -> NatList .
+  eq interNL(N NL, NL') = (if occursNL(N, NL') then N else nil fi) interNL(NL, NL') .
+  eq interNL(nil, _) = nil .
+  op occursNL : Nat NatList -> Bool .
+  eq occursNL(N, NL N NL') = true .
+  eq occursNL(_, _) = false [owise] .
+
+  ---- Terms
+  ---- QS are the variables of the whole statement: uVar uses them to avoid name clashes.
+  op uT : Term QidSet -> Term .
+  op uTs : TermList QidSet -> TermList .
+  eq uT(V, QS) = uVar(V, QS) .
+  eq uT(C, QS) = qid(string(getName(C)) + ".U") .
+  eq uT(F[NTL], QS) = F[uTs(NTL, QS)] .
+  eq uTs((T, TL), QS) = uT(T, QS), uTs(TL, QS) .
+  eq uTs(empty, _) = empty .
+
+  ---- A variable, renamed after its type when the statement (whose
+  ---- variables are QS) has another one with its name.
+  op uVar : Variable QidSet -> Variable .
+  eq uVar(V, QS)
+    = if clash(V, QS) then qid(string(getName(V)) + "-" + clean(string(getType(V))) + ":U")
+      else qid(string(getName(V)) + ":U") fi .
+  op clash : Variable QidSet -> Bool .
+  eq clash(V, V' ; QS)
+    = (getName(V) == getName(V') and getType(V) =/= getType(V')) or clash(V, QS) .
+  eq clash(_, none) = false .
+
+  ---- The variables of a term list, added to the accumulator QS.
+  op varsOf : TermList QidSet -> QidSet .
+  eq varsOf((V, TL), QS) = varsOf(TL, V ; QS) .
+  eq varsOf((C, TL), QS) = varsOf(TL, QS) .
+  eq varsOf((F[NTL], TL), QS) = varsOf((NTL, TL), QS) .
+  eq varsOf(empty, QS) = QS .
+
+  ---- The terms of a condition, only to collect their variables.
+  op condTerms : Condition -> TermList .
+  eq condTerms((T = T') /\ Cd) = T, T', condTerms(Cd) .
+  eq condTerms((T := T') /\ Cd) = T, T', condTerms(Cd) .
+  eq condTerms((T => T') /\ Cd) = T, T', condTerms(Cd) .
+  eq condTerms((T : _) /\ Cd) = T, condTerms(Cd) .
+  eq condTerms(nil) = empty .
+
+  ---- Conditions; N numbers the fresh variables of membership conditions.
+  op uCond : Condition QidSet Nat -> Condition .
+  eq uCond((T = T') /\ Cd, QS, N) = (uT(T, QS) = uT(T', QS)) /\ uCond(Cd, QS, N) .
+  eq uCond((T := T') /\ Cd, QS, N) = (uT(T, QS) := uT(T', QS)) /\ uCond(Cd, QS, N) .
+  eq uCond((T => T') /\ Cd, QS, N) = (uT(T, QS) => uT(T', QS)) /\ uCond(Cd, QS, N) .
+  eq uCond((T : _) /\ Cd, QS, N)
+    = (qid("Z" + string(N, 10) + "-MB:U") := uT(T, QS)) /\ uCond(Cd, QS, s N) .
+  eq uCond(nil, _, _) = nil .
+
+  ---- The attributes of statements kept: all but variant and narrowing.
+  op stmtAts : AttrSet -> AttrSet .
+  eq stmtAts(variant AtS) = stmtAts(AtS) .
+  eq stmtAts(narrowing AtS) = stmtAts(AtS) .
+  eq stmtAts(AtS) = AtS [owise] .
+
+  op uEqs : EquationSet -> EquationSet .
+  eq uEqs((eq T = T' [AtS] .) EqS)
+    = uEq(T, T', nil, AtS, varsOf((T, T'), none)) uEqs(EqS) .
+  eq uEqs((ceq T = T' if Cd [AtS] .) EqS)
+    = uEq(T, T', Cd, AtS, varsOf((T, T', condTerms(Cd)), none)) uEqs(EqS) .
+  eq uEqs(none) = none .
+
+  ---- QS: the variables of l, r and C. The conditional case is owise.
+  op uEq : Term Term Condition AttrSet QidSet -> Equation .
+  eq uEq(T, T', nil, AtS, QS) = (eq uT(T, QS) = uT(T', QS) [stmtAts(AtS)] .) .
+  eq uEq(T, T', Cd, AtS, QS)
+    = (ceq uT(T, QS) = uT(T', QS) if uCond(Cd, QS, 1) [stmtAts(AtS)] .) [owise] .
+
+  ---- As for equations; the variables of a crl include those of its condition.
+  op uRls : RuleSet -> RuleSet .
+  eq uRls((rl T => T' [AtS] .) RlS)
+    = (rl uT(T, varsOf((T, T'), none)) => uT(T', varsOf((T, T'), none)) [stmtAts(AtS)] .) uRls(RlS) .
+  eq uRls((crl T => T' if Cd [AtS] .) RlS)
+    = (crl uT(T, varsOf((T, T', condTerms(Cd)), none)) => uT(T', varsOf((T, T', condTerms(Cd)), none))
+         if uCond(Cd, varsOf((T, T', condTerms(Cd)), none), 1) [stmtAts(AtS)] .) uRls(RlS) .
+  eq uRls(none) = none .
+
+  ---- The equations of BOOL's polymorphic built-ins that M has.
+  op builtinEqs : OpDeclSet -> EquationSet .
+  eq builtinEqs((op F : TpL -> Tp [AtS] .) ODS)
+    = (if builtin(F, AtS) then builtinEqs(F) else none fi) builtinEqs(ODS) .
+  eq builtinEqs((none).OpDeclSet) = none .
+  ---- One equation set per built-in: the two of if_then_else_fi, or the pair true/false for == and =/=.
+  op builtinEqs : Qid -> EquationSet .
+  eq builtinEqs('if_then_else_fi)
+    = (eq 'if_then_else_fi['true.U, 'X:U, 'Y:U] = 'X:U [none] .)
+      (eq 'if_then_else_fi['false.U, 'X:U, 'Y:U] = 'Y:U [none] .) .
+  eq builtinEqs(F)
+    = (eq F['X:U, 'Y:U] = 'true.U [none] .) (eq F['X:U, 'Y:U] = 'false.U [none] .) [owise] .
+
+  ---- Messages
+  op cmbs : MembAxSet -> Bool .
+  eq cmbs((cmb _ : _ if _ [_] .) MbS) = true .
+  eq cmbs(_) = false [owise] .
+
+  ---- Whether some operator has a special attribute other than BOOL's polymorphic ones.
+  op specials : OpDeclSet -> Bool .
+  eq specials((op F : Tp TpL -> _ [special(HL:HookList) AtS] .) ODS)
+    = not builtin(F, special(HL:HookList) AtS) or specials(ODS) .
+  eq specials(_) = false [owise] .
+
+  op nsMsgs : Module -> SystemMsgList .
+  eq nsMsgs(M)
+    = if specials(getOps(M))
+      then warning("NOSORTS: operators with a special attribute (built-ins) lose their built-in evaluation.")
+      else nil fi .
+
+  ---- A system module if M has rules (the ceq), a functional module otherwise (owise).
+  op nosortsFlat : Module -> Module .
+  ceq nosortsFlat(M)
+    = mod getName(M) is
+        nil
+        sorts 'U .
+        none
+        uOps(getOps(M), none)
+        none
+        uEqs(getEqs(M)) builtinEqs(getOps(M))
+        uRls(getRls(M))
+      endm
+    if M :: SModule and-then getRls(M) =/= none .
+  eq nosortsFlat(M)
+    = fmod getName(M) is
+        nil
+        sorts 'U .
+        none
+        uOps(getOps(M), none)
+        none
+        uEqs(getEqs(M)) builtinEqs(getOps(M))
+      endfm [owise] .
+
+  ---- The last argument is the flattened module, the second one the options.
+  op nosorts : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
+    -> ModuleResult .
+  ceq nosorts(_, nil, _, _, _, FM:Module) = {nosortsFlat(FM:Module), nsMsgs(FM:Module)}
+    if not cmbs(getMbs(FM:Module)) .
+  ceq nosorts(_, nil, _, _, _, FM:Module)
+    = {nil, warning("NOSORTS: the module has conditional memberships, whose conditions Maude evaluates.")}
+    if cmbs(getMbs(FM:Module)) .
+  eq nosorts(_, _, _, _, _, _) = {nil, warning("NOSORTS expects one module and no options.")} [owise] .
+endfm

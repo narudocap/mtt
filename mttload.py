@@ -1,7 +1,7 @@
 """Loading a user's Maude file into a Maude session that must go on.
 
-poly.py, se-rpo.py, termination.py and mtt.py load the user's file into a
-Maude session and then give it more commands. A file that ends with quit
+mtt.py (backends/termination.py) loads the user's file into Maude sessions
+and then gives them more commands. A file that ends with quit
 (or q), as many do, ends that session. Maude has no way to load a file
 without obeying its quit, so loadable(file) gives a file with the same
 effect up to that quit, and without it:

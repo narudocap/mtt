@@ -1,0 +1,86 @@
+---- env -u MAUDE_LIB $MAUDE tests/os2u-test/os2u-test.maude
+---- OS2U: order-sorted to unsorted (Olveczky and Lysne, as in MTT).
+load ../../os2u.maude
+
+fmod OS2U-TEST is
+  pr META-LEVEL .
+  op hasEq : EquationSet Equation -> Bool .
+  eq hasEq(E:Equation EqS:EquationSet, E:Equation) = true .
+  eq hasEq(_, _) = false [owise] .
+  op nEqs : EquationSet -> Nat .
+  eq nEqs(E:Equation EqS:EquationSet) = s nEqs(EqS:EquationSet) .
+  eq nEqs(none) = 0 .
+  op hasOp : OpDeclSet OpDecl -> Bool .
+  eq hasOp(O:OpDecl ODS:OpDeclSet, O:OpDecl) = true .
+  eq hasOp(_, _) = false [owise] .
+  op reduce : Qid Term -> Term .
+  eq reduce(Q:Qid, T:Term) = getTerm(metaReduce(upModule(Q:Qid, true), T:Term)) .
+endfm
+
+set include BOOL off .
+fmod NATS is
+  sorts Zero NzNat Nat .
+  subsorts Zero NzNat < Nat .
+  op 0 : -> Zero [ctor] .
+  op s : Nat -> NzNat [ctor] .
+  op p : NzNat -> Nat .
+  op _+_ : Nat Nat -> Nat [assoc comm] .
+  op f : Nat -> Nat .
+  var N : Nat .
+  var Z : NzNat .
+  eq p(s(N)) = N .
+  eq f(s(N)) = f(N) .
+  eq s(N) + Z = s(N + Z) .
+endfm
+set include BOOL on .
+
+make NATS-U is OS2U[NATS] endm
+
+---- One sort; s and f specialized for the three sorts below Nat; _+_, with
+---- axioms, once for its kind.
+red in OS2U-TEST : getSorts(upModule('NATS-U, true)) == 'U .
+red in OS2U-TEST : hasOp(getOps(upModule('NATS-U, true)), (op 's-Zero : 'U -> 'U [none] .)) .
+red in OS2U-TEST : hasOp(getOps(upModule('NATS-U, true)), (op 'f-NzNat : 'U -> 'U [none] .)) .
+red in OS2U-TEST : hasOp(getOps(upModule('NATS-U, true)), (op '_+_-K-Nat : 'U 'U -> 'U [assoc comm] .)) .
+---- p(s(N)) = N, specialized for N in Zero, NzNat and Nat; f(s(N)) = f(N),
+---- whose right side is labelled by the least sort of N; s(N) + Z =
+---- s(N + Z), three times; and eight coercions (of s and f, for the
+---- arguments 0, s-Zero(..), s-NzNat(..) and s-Nat(..)); 17 equations in all.
+red in OS2U-TEST : hasEq(getEqs(upModule('NATS-U, true)), (eq 'p-NzNat['s-Zero['N-Nat:U]] = 'N-Nat:U [none] .)) .
+red in OS2U-TEST : hasEq(getEqs(upModule('NATS-U, true)), (eq 'p-NzNat['s-NzNat['N-Nat:U]] = 'N-Nat:U [none] .)) .
+red in OS2U-TEST : hasEq(getEqs(upModule('NATS-U, true)), (eq 'p-NzNat['s-Nat['N-Nat:U]] = 'N-Nat:U [none] .)) .
+red in OS2U-TEST : hasEq(getEqs(upModule('NATS-U, true)), (eq 'f-NzNat['s-Zero['N-Nat:U]] = 'f-Zero['N-Nat:U] [none] .)) .
+red in OS2U-TEST : hasEq(getEqs(upModule('NATS-U, true)), (eq 'f-NzNat['s-Nat['N-Nat:U]] = 'f-Nat['N-Nat:U] [none] .)) .
+---- Coercions, guarded by the argument: s-Nat(s-Nat(Y1)) = s-Nat(...) is
+---- not one (the result of s is NzNat whatever its argument), but
+---- s-Nat(0) = s-Zero(0) and s-Nat(s-Nat(Y1)) = s-NzNat(s-Nat(Y1)) are; and
+---- there are no unguarded ones.
+red in OS2U-TEST : hasEq(getEqs(upModule('NATS-U, true)), (eq 's-Nat['0.U] = 's-Zero['0.U] [none] .)) .
+red in OS2U-TEST : hasEq(getEqs(upModule('NATS-U, true)), (eq 's-Nat['s-Nat['Y1:U]] = 's-NzNat['s-Nat['Y1:U]] [none] .)) .
+red in OS2U-TEST : hasEq(getEqs(upModule('NATS-U, true)), (eq 'f-Nat['p-NzNat['Y1:U]] = 'f-NzNat['p-NzNat['Y1:U]] [none] .)) == false .
+red in OS2U-TEST : hasEq(getEqs(upModule('NATS-U, true)), (eq 's-Nat['X1:U] = 's-Zero['X1:U] [none] .)) == false .
+red in OS2U-TEST : nEqs(getEqs(upModule('NATS-U, true))) == 17 .
+---- A computation of NATS, with labels: p(s(0)) is 0.
+red in OS2U-TEST : reduce('NATS-U, 'p-NzNat['s-Zero['0.U]]) == '0.U .
+---- A module with identity attributes is refused (ID-REMOVE first), and
+---- so is one with memberships (MB2OS first).
+set include BOOL off .
+fmod NATS-ID is
+  sort Nat .
+  op 0 : -> Nat .
+  op _+_ : Nat Nat -> Nat [assoc comm id: 0] .
+endfm
+set include BOOL on .
+red in OS2U : os2u(upModule('NATS-ID, false), nil, empty, nil, empty, upModule('NATS-ID, true))
+  == {nil, warning("OS2U: the module has identity attributes; apply ID-REMOVE first.")} .
+set include BOOL off .
+fmod MB is
+  sorts A B .
+  subsort A < B .
+  op a : -> B .
+  mb a : A .
+endfm
+set include BOOL on .
+red in OS2U : os2u(upModule('MB, false), nil, empty, nil, empty, upModule('MB, true))
+  == {nil, warning("OS2U: the module has memberships; apply MB2OS first.")} .
+quit

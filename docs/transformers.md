@@ -1,14 +1,99 @@
 # The transformers one by one
 
-`termination.py` chains four module transformers; `RPO` and `POLY` use two of
-them (`MB2OS`, `UNRAVEL`) before searching. Each one can be applied on its own,
-and its result inspected, with `make N is T[M] endm` and `show all N .`. Each
-preserves termination downwards: if the equations of the result terminate,
-those of `M` do. All the examples below are in
-{src}`examples/transformers/transformers.maude`:
+The routes ([The routes](routes.md)) chain six module transformers. Each can
+be applied on its own, and its result inspected, with `make N is T[M] endm`
+and `show all N .`. Each preserves termination downwards: if the result
+terminates, `M` does. All the examples below are in
+{src}`examples/transformers.maude`:
 
-    cd examples/transformers
+    cd examples
     env -u MAUDE_LIB $MAUDE transformers.maude
+
+The same transformers, with others (`RPO`, `POLY`, which search for orders
+themselves), are in the collection of module transformers, where they are
+documented for the Maude manual; MTT keeps the copies it uses.
+
+## RL2EQ: rules
+
+{src}`rl2eq.maude`. `RL2EQ[M]` makes every rule an equation, with its label,
+and a rewrite condition `u => v` a matching condition `v := u`. When the
+equations of the result terminate, so do the equations and rules of `M`
+together: rewriting with them is rewriting with the equations of the
+result.
+
+```maude
+mod TOKEN is
+  ...
+  rl [pass] : < s N, M > => < N, s M > .
+  crl [twice] : < s s N, M > => < N, s s M > if < s N, M > => < N, s M > .
+endm
+make TOKEN-EQ is RL2EQ[TOKEN] endm
+```
+
+```maude
+fmod TOKEN-EQ is
+  ...
+  eq [pass] : < s N:Nat, M:Nat > = < N:Nat, s M:Nat > .
+  ceq [twice] : < s s N:Nat, M:Nat > = < N:Nat, s s M:Nat >
+    if < N:Nat, s M:Nat > := < s N:Nat, M:Nat > .
+endfm
+```
+
+The operators keep their attributes, `strat` and `frozen` included. For
+termination, MTT ignores the `frozen` attributes and builds no strategy
+route when the rules are checked ({ref}`frozen`), so the
+result is only taken for full rewriting.
+
+## NOSORTS: sorts forgotten
+
+{src}`nosorts.maude`. `NOSORTS[M]` forgets the sorts: one sort `U`, the
+declarations of a name and arity merged into one (the axioms of any of them,
+the union of their strategies), every variable of sort `U` (renamed after
+its sort when a statement has two variables of one name), memberships
+dropped, and a membership condition `t : s` turned into `Z := t`, with `Z`
+fresh: `t` is still evaluated, its sort not tested. `BOOL`'s polymorphic
+built-ins become operators with equations that rewrite at least as Maude
+does, `if_then_else_fi` with Maude's strategy for it. Conditional
+memberships are refused. The result is flat. Every rewrite of `M` is one of
+the result, so the termination of the result implies `M`'s.
+
+```maude
+fmod EVEN-B is
+  sorts Even Nat .
+  subsort Even < Nat .
+  op 0 : -> Even [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op half : Nat -> Nat .
+  var N : Nat .
+  mb 0 : Even .
+  eq half(0) = 0 .
+  ceq half(s s N) = s half(N) if N : Even .
+  eq half(s N) = if N == 0 then 0 else half(N) fi [owise] .
+endfm
+make EVEN-B-NS is NOSORTS[EVEN-B] endm
+```
+
+```maude
+fmod EVEN-B-NS is
+  sort U .
+  op 0 : -> U [ctor] .
+  op _==_ : U U -> U [prec 41 gather (E E)] .
+  ...
+  op if_then_else_fi : U U U -> U [strat (1 0) prec 0 gather (& & &)] .
+  op s_ : U -> U [ctor prec 15 gather (E)] .
+  ...
+  eq X:U == Y:U = false .
+  eq X:U == Y:U = true .
+  ...
+  eq half(0) = 0 .
+  eq half(s N:U) = if N:U == 0 then 0 else half(N:U) fi [owise] .
+  eq if false then X:U else Y:U fi = Y:U .
+  eq if true then X:U else Y:U fi = X:U .
+  ceq half(s s N:U) = s half(N:U) if Z1-MB:U := N:U .
+endfm
+```
+
+(`BOOL`'s `_and_`, `_or_`, ... and their equations are there too, on `U`.)
 
 ## UNRAVEL: matching conditions
 
@@ -35,9 +120,12 @@ fmod DIV-U is
 endfm
 ```
 
-An equality or membership condition is not tested by the unraveled equations:
-they rewrite in more cases, so their termination implies that of `M`. The
-result is for termination analysis, not for evaluation.
+An equality condition `u = v` one of whose sides has no defined symbol (no
+operator at the top of a left side, no built-in) is tested by matching, as
+`v := u`: its normal form must be that side. Any other equality, and any
+membership condition, is not tested by the unraveled equations: they rewrite
+in more cases, so their termination implies that of `M`. The result is for
+termination analysis, not for evaluation.
 
 ## MB2OS: memberships
 

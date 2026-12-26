@@ -8,18 +8,16 @@ Each setting is taken from, in this order:
      it is not available, and mtt.py --check says so).
 
 Settings:
-  MAUDE         Maude with module transformers (RPO, the transformers, and
-                the module side of poly.py, se-rpo.py and termination.py)
-  MAUDE_SE      Maude with module transformers and Maude-SE (SE-RPO[M],
-                POLY[M] in Maude; only for run-tests.sh --se and the examples)
-  MTT_PYTHON    the Python that has maude-se (z3): poly.py, se-rpo.py;
-                default poly/.venv/bin/python when it exists
+  MAUDE         Maude with module transformers (the transformers, and the
+                Maude sessions of mtt.py)
   JAVA          java, for AProVE
   APROVE_JAR    AProVE's aprove.jar
   YICES2        Yices 2's yices, which backends/yices1-shim/yices calls for
                 AProVE
   DOCKER        docker, for MU-TERM
   MUTERM_IMAGE  MU-TERM's image (default raulgut/muterm-image:term-comp2025)
+  NATT_IMAGE    NaTT's image (default natt:local, built with
+                backends/natt-docker/build.sh)
 
 Loading this module also puts the settings of mtt.env into os.environ (where
 the variable is not set), so that the programs MTT starts see them too.
@@ -35,6 +33,7 @@ ENV_FILE = ROOT / 'mtt.env'
 
 DEFAULTS = {
     'MUTERM_IMAGE': 'raulgut/muterm-image:term-comp2025',
+    'NATT_IMAGE': 'natt:local',
 }
 ON_PATH = {
     'MAUDE': 'maude',
@@ -81,9 +80,6 @@ def get(key):
     value = os.environ.get(key)
     if value:
         return value
-    if key == 'MTT_PYTHON':
-        venv = ROOT / 'poly' / '.venv' / 'bin' / 'python'
-        return str(venv) if venv.exists() else None
     if key in ON_PATH:
         return which(ON_PATH[key])
     return DEFAULTS.get(key)

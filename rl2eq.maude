@@ -1,0 +1,124 @@
+---- env -u MAUDE_LIB $MAUDE rl2eq.maude
+---- Rules to equations. Module RL2EQ; op rl2eq. A copy of the transformer of
+---- the collection of module transformers, described in the Maude manual's
+---- text on transformers; in MTT: docs/transformers.md. For termination, MTT
+---- ignores the frozen attributes when the rules are checked (no
+---- context-sensitive route then): see docs/routes.md.
+----
+---- RL2EQ[M] turns every rule of the system module M into an equation:
+---- rl l => r becomes eq l = r, and crl l => r if C becomes ceq l = r if C',
+---- where C' is C with each rewrite condition u => t turned into the matching
+---- condition t := u (attributes are kept, except narrowing). The result is a functional module, or a functional theory if
+---- M is a system theory. This is only sound when the rules are confluent and
+---- terminating, so the result carries an advisory saying so. A functional
+---- module or theory is returned as it is.
+---- Usage: make N is RL2EQ[M] endm
+---- Imports are transformed with the operator _(_)[_] of MODULE-TRANSFORMER,
+---- except functional ones, which have no rules and are kept as they are
+---- (rl2eqImports): each other import ME becomes RL2EQ[ME]. An import with
+---- bound parameters (LIST{X} in BIN{X :: TRIV}) is rejected by Maude, unless
+---- it is functional, since the input of a transformer cannot have bound
+---- parameters.
+
+fmod RL2EQ is
+  protecting MODULE-TRANSFORMER .
+  var H : Header .
+  var IL : ImportList .
+  var SS : SortSet .
+  var SSDS : SubsortDeclSet .
+  var ODS : OpDeclSet .
+  var MbS : MembAxSet .
+  var EqS : EquationSet .
+  var RlS : RuleSet .
+  vars T T' : Term .
+  var AtS : AttrSet .
+  var I : Import .
+  var ME : ModuleExpression .
+  var F : Qid .
+  vars PL PL' : ParameterList .
+
+  ---- The equations of a set of rules.
+  op toEqs : RuleSet -> EquationSet .
+  eq toEqs(rl T => T' [AtS] . RlS) = (eq T = T' [noNarrowing(AtS)] .) toEqs(RlS) .
+  eq toEqs(crl T => T' if Cond:Condition [AtS] . RlS)
+    = (ceq T = T' if toEqCond(Cond) [noNarrowing(AtS)] .) toEqs(RlS) .
+  eq toEqs(none) = none .
+
+  ---- The condition of a rule as the condition of an equation: each rewrite
+  ---- condition u => t becomes the matching condition t := u, in its place;
+  ---- equalities, memberships, and matching conditions are kept.
+  op toEqCond : Condition -> EqCondition .
+  eq toEqCond(EC:EqCondition /\ T => T' /\ Cond:Condition)
+    = EC /\ T' := T /\ toEqCond(Cond) .
+  ---- No rewrite condition left: the rest is kept.
+  eq toEqCond(EC:EqCondition) = EC .
+
+  ---- The attributes without narrowing.
+  op noNarrowing : AttrSet -> AttrSet .
+  eq noNarrowing(narrowing AtS) = AtS .
+  eq noNarrowing(AtS) = AtS [owise] .
+
+  ---- The module transformer: a system module or theory becomes a functional
+  ---- one, its rules turned into equations and its imports transformed; a
+  ---- functional module or theory is returned as it is.
+  op rl2eq : ModuleList QidList -> ModuleResult .
+  eq rl2eq(mod H is IL sorts SS . SSDS ODS MbS EqS RlS endm, nil)
+    = {fmod H is rl2eqImports(IL) sorts SS . SSDS ODS MbS EqS toEqs(RlS) endfm,
+       convergenceMsg} .
+  eq rl2eq(th H is IL sorts SS . SSDS ODS MbS EqS RlS endth, nil)
+    = {fth H is rl2eqImports(IL) sorts SS . SSDS ODS MbS EqS toEqs(RlS) endfth,
+       convergenceMsg} .
+  ---- The functional ones are returned as they are, with no message.
+  eq rl2eq(fmod H is IL sorts SS . SSDS ODS MbS EqS endfm, nil)
+    = {fmod H is IL sorts SS . SSDS ODS MbS EqS endfm, nil} .
+  eq rl2eq(fth H is IL sorts SS . SSDS ODS MbS EqS endfth, nil)
+    = {fth H is IL sorts SS . SSDS ODS MbS EqS endfth, nil} .
+  eq rl2eq(_, _)
+    = {nil, warning("RL2EQ expects one module and no options.")} [owise] .
+
+  op convergenceMsg : -> SystemMsg .
+  eq convergenceMsg
+    = advisory("Rules can be turned into equations only if they are convergent.") .
+
+  ---- The imports: each one is transformed with 'RL2EQ(nil)[_], unless it is
+  ---- a functional module, which has no rules.
+  op rl2eqImports : ImportList -> ImportList .
+  eq rl2eqImports(I IL)
+    = (if functional(imported(I)) then I else 'RL2EQ(nil)[I] fi)
+      rl2eqImports(IL) .
+  eq rl2eqImports(nil) = nil .
+
+  ---- The module expression of an import.
+  op imported : Import -> ModuleExpression .
+  eq imported(protecting ME .) = ME .
+  eq imported(extending ME .) = ME .
+  eq imported(including ME .) = ME .
+  eq imported(generated-by ME .) = ME .
+
+  ---- Whether a module expression gives a functional module: a functional
+  ---- module given by its name, a renaming of one, or an instantiation of a
+  ---- parameterized functional module whose views, given by their names,
+  ---- have functional modules as targets. Any other module expression is
+  ---- transformed.
+  op functional : ModuleExpression -> Bool .
+  eq functional(F) = upModule(F, false) :: FModule .
+  eq functional(ME * (_)) = functional(ME) .
+  eq functional(F{PL})
+    = upModule(F, false) :: FModule and-then functionalArgs(PL) .
+  eq functional(_) = false [owise] .
+
+  ---- Whether the arguments of an instantiation are views to functional
+  ---- modules, or parameters, which are not views.
+  op functionalArgs : ParameterList -> Bool .
+  eq functionalArgs((F, PL)) = functionalView(F) and-then functionalArgs(PL) .
+  ---- An argument that is itself an instantiation: its own arguments count too.
+  eq functionalArgs((F{PL'}, PL))
+    = functionalView(F) and-then functionalArgs(PL') and-then functionalArgs(PL) .
+  eq functionalArgs(empty) = true .
+  eq functionalArgs(_) = false [owise] .
+
+  ---- Whether a view, given by its name, has a functional module as target.
+  op functionalView : Qid -> Bool .
+  eq functionalView(F)
+    = if upView(F) :: View then functional(getTo(upView(F))) else true fi .
+endfm

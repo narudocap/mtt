@@ -1,0 +1,59 @@
+---- env -u MAUDE_LIB $MAUDE tests/unravel-test/unravel-test.maude
+---- UNRAVEL: conditional equations with extra variables unraveled.
+load ../../unravel.maude
+
+fmod UNRAVEL-TEST is
+  pr UNRAVEL-CORE .
+  op hasEq : EquationSet Equation -> Bool .
+  eq hasEq(E:Equation EqS:EquationSet, E:Equation) = true .
+  eq hasEq(_, _) = false [owise] .
+  op hasOp : OpDeclSet OpDecl -> Bool .
+  eq hasOp(O:OpDecl ODS:OpDeclSet, O:OpDecl) = true .
+  eq hasOp(_, _) = false [owise] .
+endfm
+
+set include BOOL off .
+fmod SPLIT is
+  sorts Nat Pair .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op <_,_> : Nat Nat -> Pair [ctor] .
+  op split : Nat -> Pair .
+  ops fst half : Nat -> Nat .
+  vars N Q R : Nat .
+  eq split(0) = < 0, 0 > .
+  ceq split(s N) = < R, s Q > if < Q, R > := split(N) .
+  ceq fst(N) = Q if < Q, R > := split(N) .
+  ceq half(N) = Q if < Q, R > := split(N) /\ R = Q .
+  ceq half(s N) = N if N = 0 .
+endfm
+set include BOOL on .
+
+make SPLIT-U is UNRAVEL[SPLIT] endm
+
+---- Three equations have extra variables; the last one does not, and is kept.
+red in UNRAVEL-TEST : unravelCount(upModule('SPLIT, true)) == 3 .
+red in UNRAVEL-TEST : hasEq(getEqs(upModule('SPLIT-U, true)),
+  (eq 'fst['N:Nat] = 'U1-SPLIT['split['N:Nat], 'N:Nat] [none] .)) .
+red in UNRAVEL-TEST : hasEq(getEqs(upModule('SPLIT-U, true)),
+  (eq 'U1-SPLIT['<_`,_>['Q:Nat, 'R:Nat], 'N:Nat] = 'Q:Nat [none] .)) .
+---- half: the matching condition and then the equality, a chain of two;
+---- the equality R = Q has a side without defined symbols, Q, and is
+---- tested: R is evaluated and matched against Q.
+red in UNRAVEL-TEST : hasEq(getEqs(upModule('SPLIT-U, true)),
+  (eq 'U2-SPLIT['<_`,_>['Q:Nat, 'R:Nat], 'N:Nat] = 'U3-SPLIT['R:Nat, 'N:Nat, 'Q:Nat, 'R:Nat] [none] .)) .
+red in UNRAVEL-TEST : hasEq(getEqs(upModule('SPLIT-U, true)),
+  (eq 'U3-SPLIT['Q:Nat, 'N:Nat, 'Q:Nat, 'R:Nat] = 'Q:Nat [none] .)) .
+red in UNRAVEL-TEST : hasEq(getEqs(upModule('SPLIT-U, true)),
+  (ceq 'half['s_['N:Nat]] = 'N:Nat if 'N:Nat = '0.Nat [none] .)) .
+red in UNRAVEL-TEST : hasOp(getOps(upModule('SPLIT-U, true)),
+  (op 'U3-SPLIT : '`[Nat`] '`[Nat`] '`[Nat`] '`[Nat`] -> '`[Nat`] [none] .)) .
+red in UNRAVEL-TEST : unravelCount(upModule('SPLIT-U, true)) == 0 .
+---- Option all: also half(s N) = N if N = 0, without extra variables; 0 has
+---- no defined symbol, so the condition is tested: N must evaluate to 0.
+make SPLIT-UA is UNRAVEL[SPLIT](all) endm
+red in UNRAVEL-TEST : hasEq(getEqs(upModule('SPLIT-UA, true)),
+  (eq 'half['s_['N:Nat]] = 'U4-SPLIT['N:Nat, 'N:Nat] [none] .)) .
+red in UNRAVEL-TEST : hasEq(getEqs(upModule('SPLIT-UA, true)),
+  (eq 'U4-SPLIT['0.Nat, 'N:Nat] = 'N:Nat [none] .)) .
+quit

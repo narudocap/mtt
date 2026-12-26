@@ -1,20 +1,18 @@
 # Testing
 
-    ./run-tests.sh          # the suites that run on the stock Maude
-    ./run-tests.sh --se     # also POLY and SE-RPO, on the Maude with Maude-SE
+    ./run-tests.sh
 
-{src}`run-tests.sh` runs every `*-test/*-test.maude` and
-`*-test/*/*-test.maude` with `MAUDE_LIB` unset; every reduction must give
-`true`. The Maudes are the settings `MAUDE` and `MAUDE_SE` ([installation](installation.md); see the top of the
-script).
+{src}`run-tests.sh` runs every `tests/*-test/*-test.maude` with `MAUDE_LIB`
+unset; every reduction must give `true`. The Maude is the setting `MAUDE`
+([installation](installation.md)).
 
 | Suite | What it tests |
 |---|---|
-| {src}`rpo-test/` | `RPO`: the encoding (`rpo-test.maude`), cases (`rpo-cases-test.maude`), the search (`rpo-search-test.maude`), instances, ties, soundness, and the examples of the Maude manual (`examples/`) |
-| {src}`unravel-test/`, {src}`mb2os-test/`, {src}`os2u-test/`, {src}`id-remove-test/` | each transformer |
-| {src}`poly/poly-transformer-test/` | `POLY[M]`: each result's metadata read back as an interpretation and checked |
-| {src}`se-rpo/se-rpo-test.maude` | `SE-RPO`: the orders found, replayed without the solver; written by `se-rpo-test.py` |
+| {src}`tests/unravel-test/` | `UNRAVEL`: matching conditions, equalities tested by matching, `UNRAVEL(all)` |
+| {src}`tests/mb2os-test/` | `MB2OS`: memberships and membership conditions as predicates |
+| {src}`tests/os2u-test/` | `OS2U`: the sorts in the names of the operators |
+| {src}`tests/id-remove-test/` | `ID-REMOVE`: the variants of the equations modulo identities |
+| {src}`tests/nosorts-test/` | `NOSORTS`: one sort, overloading merged, memberships dropped, `BOOL`'s built-ins |
 
-`se-rpo-test.py` regenerates `se-rpo-test.maude` by running `se-rpo.py` on the
-Nipkow specifications, a few modules of its own and nine TPDB problems
-({src}`se-rpo/tpdb-samples/`).
+The examples ([Examples](examples.md)) check `mtt.py` and the tools: each
+says, in its header, the answer it gives.

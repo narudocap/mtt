@@ -1,0 +1,31 @@
+---- python3 mtt.py examples/coins.maude COINS --all
+---- python3 mtt.py examples/coins.maude COINS-LOOP
+---- A system module: by default MTT checks its equations; with --all, its
+---- equations and rules together (RL2EQ makes the rules equations), as MTT
+---- 1.5's check termination did. Changing a coin into smaller ones ends: every rule
+---- makes the value of the biggest coins smaller.
+
+set include BOOL off .
+
+mod COINS is
+  sorts Coin Purse .
+  subsort Coin < Purse .
+  ops q d n : -> Coin [ctor] .        ---- quarter, dime, nickel
+  op empty : -> Purse [ctor] .
+  op __ : Purse Purse -> Purse [ctor assoc comm id: empty] .
+  op value : Purse -> Purse .
+  var P : Purse .
+  rl [q2d] : q => d d n .
+  rl [d2n] : d => n n .
+  eq value(empty) = empty .
+  eq value(q P) = n n n n n value(P) .
+  eq value(d P) = n n value(P) .
+  eq value(n P) = n value(P) .
+endm
+
+---- The rules loop: MTT cannot prove the module with --all, but its
+---- equations, alone, terminate (the default).
+mod COINS-LOOP is
+  including COINS .
+  rl [d2n] : n n => d .
+endm

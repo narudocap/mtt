@@ -1,0 +1,14 @@
+---- python3 mtt.py examples/swap-ren.maude SWAP-REN
+---- An unsorted, unconditional module: the TPDB problem is the module as it
+---- is (route nosorts). No recursive path ordering proves it (the
+---- equation ren needs r above n, and n above r), but AProVE does, with
+---- the dependency pair framework.
+set include BOOL off .
+
+fmod SWAP-REN is
+  sort S .
+  ops n r sw : S -> S .
+  var X : S .
+  eq [ren] : r(n(X)) = n(r(sw(X))) .
+  eq [push] : sw(n(X)) = n(sw(X)) .
+endfm

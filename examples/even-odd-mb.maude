@@ -1,0 +1,25 @@
+---- python3 mtt.py examples/even-odd-mb.maude EVEN-NAT -v
+---- A module with a subsort, a membership and a conditional equation. Its
+---- routes: the sorts forgotten (nosorts: the membership dropped, an
+---- unconditional one) or turned into operator names (os2u: MB2OS, then
+---- OS2U), and the conditions kept, as an oriented conditional system, or
+---- unraveled (+unravel).
+set include BOOL off .
+
+fmod EVEN-NAT is
+  sorts Even Nat Bool .
+  subsort Even < Nat .
+  op 0 : -> Even [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  ops True False : -> Bool [ctor] .
+  op half : Nat -> Nat .
+  op even : Nat -> Bool .
+  var N : Nat .
+  var E : Even .
+  mb s s E : Even .
+  eq even(0) = True .
+  eq even(s 0) = False .
+  eq even(s s N) = even(N) .
+  ceq half(s s N) = s half(N) if even(N) = True .
+  eq half(0) = 0 .
+endfm

@@ -1,93 +1,117 @@
 # Getting started
 
-## The workflow
-
-    python3 mtt.py FILE MODULE
-
-runs the whole workflow below, step after step, until one proves the module
-([Running MTT](mtt.md)). By hand, for a functional module `M` whose equations
-should terminate:
-
-1. **Out of scope.** `owise` equations and built-in operators with arguments
-   (those of `BOOL`, unless `set include BOOL off`, and of `NAT`, `INT`,
-   `STRING`, …) have no termination-preserving transformation, and every tool
-   rejects such a module. Use, for instance, NuITP's Booleans and naturals
-   instead of the built-in ones.
-2. **An RPO first:** `make M-RPO is RPO[M] endm` ([RPO](rpo.md)). If it proves
-   every equation, the result is the proof, and NuITP can use it.
-3. **Polynomials:** `make M-POLY is POLY[M] endm`, or `poly.py` in mode
-   `poly-rpo` ([POLY](poly.md)). A linear interpretation can be checked by MTA.
-4. **External tools:** `termination.py` transforms the module for AProVE and
-   MU-TERM and asks both ([external tools](external.md)). A `YES` proves
-   termination.
-
-Memberships are handled by every route (`RPO` and `POLY` replace them by
-membership predicates first, with `MB2OS`; `termination.py` too), and so are
-matching conditions (unraveled first, with `UNRAVEL`).
-
-An answer that proves some equations but not all is still useful: the
-equations not proved are named, and an RPO that contradicts none of them is
-given, so that they can be proved otherwise, or changed.
-
 ## A first example
 
-    python3 mtt.py examples/rpo/even-odd.maude EVEN-ODD --out results
-
-```
-MTT 2.0: EVEN-ODD in examples/rpo/even-odd.maude
-  scope     ok             4 equations, no memberships, no identities, no assoc/comm (0.2 s)
-  rpo       proved         every equation decreases in the RPO written into EVEN-ODD-RPO (0.1 s)
-      written: results/EVEN-ODD.rpo.maude
-answer: YES: the equations of EVEN-ODD terminate (proved by rpo)
-```
-
-The same, by hand:
-
-{src}`examples/rpo/even-odd.maude`:
+{src}`examples/swap-ren.maude` is an unsorted, unconditional module:
 
 ```maude
-load ../../rpo.maude
-
 set include BOOL off .
 
-fmod EVEN-ODD is
-  sorts Nat Bool .
-  op 0 : -> Nat [ctor] .
-  op s_ : Nat -> Nat [ctor] .
-  ops True False : -> Bool [ctor] .
-  ops even odd : Nat -> Bool .
-  var N : Nat .
-  eq [e0] : even(0) = True .
-  eq [e1] : even(s N) = odd(N) .
-  eq [e2] : odd(0) = False .
-  eq [e3] : odd(s N) = even(N) .
+fmod SWAP-REN is
+  sort S .
+  ops n r sw : S -> S .
+  var X : S .
+  eq [ren] : r(n(X)) = n(r(sw(X))) .
+  eq [push] : sw(n(X)) = n(sw(X)) .
 endfm
-
-make EVEN-ODD-RPO is RPO[EVEN-ODD] endm
-show all EVEN-ODD-RPO .
 ```
 
-    cd examples/rpo
-    env -u MAUDE_LIB $MAUDE even-odd.maude
+    python3 mtt.py examples/swap-ren.maude SWAP-REN
 
-gives
+```
+MTT 2.0: SWAP-REN in examples/swap-ren.maude
+  module  2 equations
+  route nosorts           NOSORTS
+  route nosorts+innermost NOSORTS
+  nosorts+innermost      aprove   YES         0.9 s
+  nosorts                aprove   YES         1.0 s
+answer (1.2 s): YES: the equations of SWAP-REN terminate (route nosorts, AProVE)
+```
+
+The module is a rewrite system as it is, once `NOSORTS` has forgotten its
+one sort (route `nosorts`); a second route asks for innermost termination,
+which is Maude's strategy for equations. AProVE proves both, with the
+dependency pair framework (no recursive path ordering proves `ren`, which
+needs `r` above `n` and `n` above `r`); the answer is the proof of
+termination of rewriting, preferred to the innermost one when it comes up
+to three seconds later.
+
+## A module with sorts, memberships and conditions
+
+{src}`examples/even-odd-mb.maude` has a subsort, a membership and a
+conditional equation:
 
 ```maude
-fmod EVEN-ODD-RPO is
-  sorts Bool Nat .
-  op 0 : -> Nat [ctor rpo 2] .
-  op False : -> Bool [ctor rpo 0] .
-  op True : -> Bool [ctor rpo 1] .
-  op even : Nat -> Bool [rpo 3] .
-  op odd : Nat -> Bool [rpo 4] .
-  op s_ : Nat -> Nat [ctor prec 15 gather (E) rpo 5] .
-  eq [e0] : even(0) = True .
-  eq [e1] : even(s N:Nat) = odd(N:Nat) .
-  eq [e2] : odd(0) = False .
-  eq [e3] : odd(s N:Nat) = even(N:Nat) .
+fmod EVEN-NAT is
+  sorts Even Nat Bool .
+  subsort Even < Nat .
+  ...
+  mb s s E : Even .
+  ...
+  ceq half(s s N) = s half(N) if even(N) = True .
 endfm
 ```
 
-No message: every equation decreases in the RPO the `rpo` attributes define,
-so the equations of `EVEN-ODD` terminate. Loading `rpo.maude` also prints a
-few advisories about `MAP` imports, which can be ignored.
+    python3 mtt.py examples/even-odd-mb.maude EVEN-NAT -v
+
+```
+MTT 2.0: EVEN-NAT in examples/even-odd-mb.maude
+  module  5 equations (1 conditional), 1 membership, subsorts
+  route nosorts           NOSORTS
+  route nosorts+unravel   NOSORTS UNRAVEL(all)
+  route os2u              MB2OS OS2U
+  route os2u+unravel      MB2OS OS2U UNRAVEL(all)
+  not nosorts+cs          no strategy leaves an argument unevaluated
+  not nosorts+innermost   not sound with subsorts or memberships, conditions
+  not nosorts+innermost+cs every operator evaluates all its arguments: +innermost
+  nosorts                aprove   YES         1.5 s
+  os2u+unravel           muterm   STOPPED     1.4 s
+  nosorts                muterm   STOPPED     1.5 s
+  os2u                   muterm   STOPPED     1.4 s
+  nosorts+unravel        muterm   STOPPED     1.4 s
+  os2u+unravel           aprove   STOPPED     1.4 s
+  nosorts+unravel        aprove   STOPPED     1.4 s
+  os2u                   aprove   YES         0.7 s
+answer (2.3 s): YES: the equations of EVEN-NAT terminate (route nosorts, AProVE)
+```
+
+Four routes: the sorts forgotten (`nosorts`: `NOSORTS` drops the membership) or
+put into the names of the operators (`os2u`: `MB2OS` turns the membership
+into a predicate, `OS2U` the sorts into names), and the condition given to
+the tools as a condition, or unraveled (`+unravel`). Each route gives a TPDB
+problem, which the installed tools (AProVE, MU-TERM, NaTT) get at the same time; the first `YES`
+stops the other runs (`STOPPED`; one may answer before it is stopped). With
+`-v`, the routes left out are listed with the reason, and so are the runs
+stopped. [The routes](routes.md) explains them.
+
+## The answer
+
+`YES`
+: the equations (and rules) terminate. The proof comes with it: the
+  route, why each step is sound, the problem and the tool's proof
+  ([The proof](mtt.md#the-proof)); `--proof FILE` writes it to a file.
+
+`NO`
+: the equations (and rules) do not terminate. Only from the route
+  `nosorts`, when the module is already a rewrite system: one sort, no
+  memberships, no identities, no `owise`, ...
+  ({ref}`When a NO is the module's <no-answer>`). The proof says why, and
+  gives the tool's.
+
+`UNKNOWN`
+: neither termination nor non-termination could be proved. A `NO` from a
+  tool on any other route is about the transformed system, which rewrites
+  in more cases than the module: it says nothing about the module.
+  {src}`examples/nat-id-loop.maude` is a module that does loop.
+
+`UNSUPPORTED`
+: the module uses built-in operators with arguments other than `BOOL`'s
+  polymorphic ones (those of `NAT`, `INT`, `STRING`, …), which C++ code
+  evaluates, or has a statement whose left side is a variable.
+
+## By hand
+
+Each transformer of the routes can be applied by itself, with
+`make N is T[M] endm` ([The transformers](transformers.md)); `--out DIR`
+keeps the TPDB problem of each route, which AProVE or MU-TERM can be run on
+directly.

@@ -42,8 +42,7 @@
 ---- The result is flat: it is computed on the flattened module, and has no
 ---- imports. Rules, if any, are dropped. No options.
 ---- Usage: make N is MB2OS[M] endm
----- Documentation: the MTT 2.0 report (mtt-docs, latex/), Section "From Maude
----- modules to termination tools".
+---- Documentation: docs/transformers.md; its use in MTT: docs/routes.md.
 
 fmod MB2OS-CORE is
   pr EXTENDED-META-LEVEL .
@@ -79,6 +78,7 @@ fmod MB2OS-CORE is
   eq mbOfMbs((mb _ : S [_] .) MAS) = S ; mbOfMbs(MAS) .
   eq mbOfMbs((cmb _ : S if _ [_] .) MAS) = S ; mbOfMbs(MAS) .
 
+  ---- Fixpoint: SS grows until the supersorts and coarities add nothing.
   op mbClose : Module SortSet -> SortSet .
   ceq mbClose(M, SS) = if SS' == SS then SS else mbClose(M, SS') fi
     if SS' := SS ; mbUp(M, SS) ; mbOps(getOps(M), SS) .
@@ -149,6 +149,7 @@ fmod MB2OS-CORE is
   eq mbTerms(_, _, empty) = empty .
 
   ---- The predicates.
+  ---- isP(S) names isS, isP'(S) names is'S.
   op isP : Sort -> Qid .
   eq isP(S) = qid("is" + string(S)) .
   op isP' : Sort -> Qid .
@@ -156,6 +157,7 @@ fmod MB2OS-CORE is
   op mbTT : -> Constant .
   eq mbTT = 'mb-tt.MbTruth .
 
+  ---- isEq(isS, t) is isS(t) = mb-tt.
   op isEq : Qid Term -> EqCondition .
   eq isEq(F, T) = F[T] = mbTT .
 
@@ -163,6 +165,7 @@ fmod MB2OS-CORE is
   op mbVarConds : Module SortSet TermList -> EqCondition .
   eq mbVarConds(M, SS, TL) = mbVarCondsIn(M, SS, mbVarsOf(TL, none)) .
 
+  ---- The variables of a term list, added to the accumulator QS.
   op mbVarsOf : TermList QidSet -> QidSet .
   eq mbVarsOf((V, TL), QS:QidSet) = mbVarsOf(TL, V ; QS:QidSet) .
   eq mbVarsOf((C, TL), QS:QidSet) = mbVarsOf(TL, QS) .
@@ -186,18 +189,21 @@ fmod MB2OS-CORE is
   op mbEqs : Module SortSet EquationSet -> EquationSet .
   eq mbEqs(M, SS, (eq T = T' [AtS] .) EqS)
     = mbEq(mbTerm(M, SS, T), mbTerm(M, SS, T'), mbVarConds(M, SS, T), AtS) mbEqs(M, SS, EqS) .
+  ---- The condition: the variables of l, then C retyped, then the variables of the terms C evaluates.
   eq mbEqs(M, SS, (ceq T = T' if Cd [AtS] .) EqS)
     = mbEq(mbTerm(M, SS, T), mbTerm(M, SS, T'),
            mbVarConds(M, SS, T) /\ mbCond(M, SS, Cd) /\ mbVarConds(M, SS, mbCondTerms(Cd)), AtS)
       mbEqs(M, SS, EqS) .
   eq mbEqs(_, _, none) = none .
 
+  ---- The terms C evaluates, only to collect their variables.
   op mbCondTerms : Condition -> TermList .
   eq mbCondTerms((T = T') /\ Cd) = T, T', mbCondTerms(Cd) .
   eq mbCondTerms((T := T') /\ Cd) = T, T', mbCondTerms(Cd) .
   eq mbCondTerms((T : _) /\ Cd) = T, mbCondTerms(Cd) .
   eq mbCondTerms(nil) = empty .
 
+  ---- An eq if the condition is nil, a ceq otherwise (owise).
   op mbEq : Term Term EqCondition AttrSet -> Equation .
   eq mbEq(T, T', nil, AtS) = (eq T = T' [AtS] .) .
   eq mbEq(T, T', Cd, AtS) = (ceq T = T' if Cd [AtS] .) [owise] .
@@ -212,12 +218,14 @@ fmod MB2OS-CORE is
       mbMbs(M, SS, MAS) .
   eq mbMbs(_, _, none) = none .
 
+  ---- Only the label of a membership is kept on its equation.
   op mbLabel : AttrSet -> AttrSet .
   eq mbLabel(label(Q:Qid) _) = label(Q:Qid) .
   eq mbLabel(_) = none [owise] .
 
   ---- The operators.
   op mbOpDecls : Module SortSet OpDeclSet -> OpDeclSet .
+  ---- Moved to the kind sorts if the coarity or an argument is in MB, or the coarity is a kind with sorts in MB; kept otherwise.
   eq mbOpDecls(M, SS, (op F : TpL -> Tp [AtS] .) ODS)
     = (if (Tp :: Sort and-then Tp in SS) or-else mbAny(TpL, SS)
           or-else (Tp :: Kind and-then mbKind(M, Tp, SS))
@@ -235,6 +243,7 @@ fmod MB2OS-CORE is
   eq mbOpAts(ctor AtS, M, SS) = mbOpAts(AtS, M, SS) .
   eq mbOpAts(AtS, _, _) = AtS [owise] .
 
+  ---- Per sort S of M: is'S always, isS only if S is in MB.
   op mbPredOps : Module SortSet SortSet -> OpDeclSet .
   eq mbPredOps(M, SS, S ; SS')
     = (op isP'(S) : mbPredArity(M, SS, S) -> 'MbTruth [none] .)
@@ -247,6 +256,7 @@ fmod MB2OS-CORE is
   op mbPredArity : Module SortSet Sort -> Type .
   eq mbPredArity(M, SS, S) = if mbKind(M, S, SS) then kindSort(M, S) else getKind(M, S) fi .
 
+  ---- The variable name:type as a term.
   op var : String Type -> Variable .
   eq var(St, Tp) = qid(St + ":" + string(Tp)) .
 
@@ -282,14 +292,17 @@ fmod MB2OS-CORE is
       mbOpEqs(M, SS, ODS) .
   eq mbOpEqs(_, _, none) = none .
 
+  ---- The left side of (d): f(V1, ..., Vn), or the constant of the kind sort.
   op mbOpTerm : Module SortSet Qid TypeList Type -> Term .
   eq mbOpTerm(M, SS, F, nil, Tp) = qid(string(F) + "." + string(kindSort(M, Tp))) .
   eq mbOpTerm(M, SS, F, TpL, _) = F[mbArgs(M, SS, TpL, 1)] [owise] .
 
+  ---- The variables V1, ..., Vn, typed with the new types.
   op mbArgs : Module SortSet TypeList Nat -> TermList .
   eq mbArgs(M, SS, Tp TpL, N) = var("V" + string(N, 10), mbType(M, SS, Tp)), mbArgs(M, SS, TpL, s N) .
   eq mbArgs(_, _, nil, _) = empty .
 
+  ---- isSj(Vj) = mb-tt for the arguments that are in MB.
   op mbArgConds : Module SortSet TypeList Nat -> EqCondition .
   eq mbArgConds(M, SS, Tp TpL, N)
     = (if Tp :: Sort and-then Tp in SS
@@ -316,6 +329,7 @@ fmod MB2OS-CORE is
 
   ---- The transformation of a flattened module.
   op mb2osFlat : Module -> Module .
+  ---- SS is MB(M). Sorts: OS, kind sorts, MbTruth. Equations: M's, memberships, then the predicates (a, b, c, f) and (d).
   ceq mb2osFlat(M)
     = fmod getName(M) is
         nil
@@ -357,6 +371,7 @@ fmod MB2OS-CORE is
   eq mbMbCond(_) = false [owise] .
 endfm
 
+---- The transformer: MB2OS-CORE on the flattened module, the last argument.
 fmod MB2OS is
   pr MB2OS-CORE .
   inc MODULE-TRANSFORMER .

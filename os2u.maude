@@ -45,14 +45,17 @@
 ---- evaluation; a warning is given. The result is flat (no imports); rules
 ---- are dropped. No options.
 ---- Usage: make N is OS2U[M] endm
----- Documentation: the MTT 2.0 report (mtt-docs, latex/), Section "From Maude
----- modules to termination tools".
+---- Documentation: docs/transformers.md; its use in MTT: docs/routes.md.
 
+---- One module: names and floors of terms, specializations of equations (uEqs), operators
+---- (uOps), coercions, and the entry point os2u at the end.
 fmod OS2U is
   pr EXTENDED-META-LEVEL .
   pr CONVERSION .
   inc MODULE-TRANSFORMER .
 
+  ---- TLSet: sets of type lists (the combinations of types of the arguments); Spec: a choice
+  ---- of sort for each variable, SpecSet a set of them. ;; and ;;; are their unions.
   sort TLSet .
   op tl : TypeList -> TLSet [ctor] .
   op noTL : -> TLSet [ctor] .
@@ -97,6 +100,7 @@ fmod OS2U is
       else substr(St, 0, find(St, "`", 0))
            + cleanChar(substr(St, s find(St, "`", 0), 1))
            + clean(substr(St, s s find(St, "`", 0), length(St))) fi .
+  ---- the character after a backquote: a comma becomes -, [ becomes K-, the rest goes
   op cleanChar : String -> String .
   eq cleanChar(",") = "-" .
   eq cleanChar("[") = "K-" .
@@ -105,6 +109,7 @@ fmod OS2U is
   op tpName : Type -> String .
   eq tpName(Tp) = clean(string(Tp)) .
 
+  ---- lab(f, S1 ... Sn) = f-S1-...-Sn, the label of f for those types
   op lab : Qid TypeList -> Qid .
   eq lab(F, Tp TpL) = lab(qid(string(F) + "-" + tpName(Tp)), TpL) .
   eq lab(F, nil) = F .
@@ -122,6 +127,7 @@ fmod OS2U is
   ---- The sorts immediately below a sort.
   op below1 : Module Sort -> SortSet .
   eq below1(M, S) = below1In(M, S, lower(M, S), lower(M, S)) .
+  ---- below1In(M, S, candidates, all sorts below S): a candidate stays if no other is between
   op below1In : Module Sort QidSet QidSet -> SortSet .
   eq below1In(M, S, S' ; SS, SS')
     = (if S' =/= S and-then not between(M, S', S, SS') then S' else none fi) ; below1In(M, S, SS, SS') .
@@ -136,6 +142,7 @@ fmod OS2U is
   op combos : Module TypeList -> TLSet .
   eq combos(M, Tp TpL) = prefix(lower(M, Tp), combos(M, TpL)) .
   eq combos(_, nil) = tl(nil) .
+  ---- prefix(Ts, X): each type of Ts put in front of each list of X
   op prefix : QidSet TLSet -> TLSet .
   eq prefix(Tp' ; QS, X) = prefixOne(Tp', X) ;; prefix(QS, X) .
   eq prefix(none, _) = noTL .
@@ -150,9 +157,11 @@ fmod OS2U is
   eq size(Tp TpL) = s size(TpL) .
   eq size((nil).TypeList) = 0 .
   op axIn : OpDeclSet Qid Nat -> Bool .
+  ---- N is the number of arguments of the term (an assoc one can have more than 2)
   eq axIn((op F : TpL -> _ [AtS] .) ODS, F, N)
     = (size(TpL) == 2 and N >= 2 and-then axAts(AtS)) or axIn(ODS, F, N) .
   eq axIn(_, _, _) = false [owise] .
+  ---- true if the attributes include assoc, comm, idem or an identity
   op axAts : AttrSet -> Bool .
   eq axAts(assoc _) = true .
   eq axAts(comm _) = true .
@@ -168,6 +177,8 @@ fmod OS2U is
   ---- The floor of a term.
   op floor : Module Term -> Term .
   op floors : Module TermList -> TermList .
+  ---- a variable X:S becomes X:U and a constant c becomes c.U; a compound term gets the label
+  ---- of the least sorts of its arguments (an operator with axioms: of its kind, axLab)
   eq floor(M, V) = qid(string(getName(V)) + ":U") .
   eq floor(M, C) = qid(string(getName(C)) + ".U") .
   eq floor(M, F[NTL])
@@ -180,12 +191,14 @@ fmod OS2U is
   eq leastSorts(M, (T, TL)) = leastSort(M, T) leastSorts(M, TL) .
   eq leastSorts(_, empty) = nil .
 
+  ---- only equality and matching conditions are handled
   op floorCond : Module Condition -> Condition .
   eq floorCond(M, (T = T') /\ Cd) = (floor(M, T) = floor(M, T')) /\ floorCond(M, Cd) .
   eq floorCond(M, (T := T') /\ Cd) = (floor(M, T) := floor(M, T')) /\ floorCond(M, Cd) .
   eq floorCond(_, nil) = nil .
 
   ---- The variables of an equation, and its specializations.
+  ---- varsOf(TL, QS): the variables of TL added to the accumulator QS
   op varsOf : TermList QidSet -> QidSet .
   eq varsOf((V, TL), QS) = varsOf(TL, V ; QS) .
   eq varsOf((C, TL), QS) = varsOf(TL, QS) .
@@ -197,6 +210,8 @@ fmod OS2U is
   eq condTerms(_ /\ Cd) = condTerms(Cd) [owise] .
   eq condTerms(nil) = empty .
 
+  ---- specs: every choice of a sort below the sort of each variable (noSpec is the empty choice);
+  ---- specsAdd: the choices for one variable; specsOne: one choice combined with each of the rest
   op specs : Module QidSet -> SpecSet .
   eq specs(M, V ; QS) = specsAdd(V, lower(M, getType(V)), specs(M, QS)) .
   eq specs(_, none) = noSpec .
@@ -222,6 +237,8 @@ fmod OS2U is
   eq instCond((T := T') /\ Cd, SP) = (inst(T, SP) := inst(T', SP)) /\ instCond(Cd, SP) .
   eq instCond(nil, _) = nil .
 
+  ---- each equation gives one equation per specialization of its variables, those of its
+  ---- condition included (uEqSpecs); only the attributes of keepAts survive
   op uEqs : Module EquationSet -> EquationSet .
   eq uEqs(M, (eq T = T' [AtS] .) EqS)
     = uEqSpecs(M, T, T', nil, keepAts(AtS), specs(M, varsOf((T, T'), none))) uEqs(M, EqS) .
@@ -336,6 +353,8 @@ fmod OS2U is
   eq coerceAt(_, _, _, nil, _) = none .
 
   op coerceTo : Module Qid TypeList Sort TypeList ChildSet -> EquationSet .
+  ---- for each pattern T whose least sort Tp' is strictly below S: relabel the position of S to Tp'
+  ---- when the argument there is T; the other arguments are variables
   eq coerceTo(M, F, TpL', S, TpL, child(T, Tp') && CH)
     = (if Tp' :: Sort and-then Tp' =/= S and-then sortLeq(M, Tp', S)
        then (eq lab(F, TpL' S TpL)[uVars(size(TpL'), 1, "X"), T, uVars(size(TpL), s size(TpL'), "X")]
@@ -345,6 +364,7 @@ fmod OS2U is
       coerceTo(M, F, TpL', S, TpL, CH) .
   eq coerceTo(_, _, _, _, _, noChild) = none .
 
+  ---- uVars(n, i, "X") = Xi:U, ..., X(i+n-1):U
   op uVars : Nat Nat String -> TermList .
   eq uVars(0, _, _) = empty .
   eq uVars(s N, N':Nat, St) = qid(St + string(N', 10) + ":U"), uVars(N, s N', St) .
@@ -370,19 +390,27 @@ fmod OS2U is
   eq specials((op _ : _ Tp -> _ [special(_) _] .) ODS) = true .
   eq specials(_) = false [owise] .
 
+  ---- The polymorphic operators (poly attribute: built-ins such as _==_ and
+  ---- if_then_else_fi, which BOOL brings) are left out: they have no sorts
+  ---- to specialize; mtt.py rejects the modules whose statements use them.
   op os2uFlat : Module -> Module .
   eq os2uFlat(M)
     = fmod getName(M) is
         nil
         sorts 'U .
         none
-        uOps(M, getOps(M))
+        uOps(M, noPoly(getOps(M)))
         none
-        uEqs(M, getEqs(M)) coercions(M, getOps(M), children(M, getOps(M)))
+        uEqs(M, getEqs(M)) coercions(M, noPoly(getOps(M)), children(M, noPoly(getOps(M))))
       endfm .
+
+  op noPoly : OpDeclSet -> OpDeclSet .
+  eq noPoly((op _ : _ -> _ [poly(_) _] .) ODS) = noPoly(ODS) .
+  eq noPoly(ODS) = ODS [owise] .
 
   op os2u : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
     -> ModuleResult .
+  ---- transformed only if M has no memberships and no identities; otherwise only the warnings
   ceq os2u(_, nil, _, _, _, FM:Module) = {os2uFlat(FM:Module), osMsgs(FM:Module)}
     if getMbs(FM:Module) == none and not hasIds(getOps(FM:Module)) .
   ceq os2u(_, nil, _, _, _, FM:Module) = {nil, osMsgs(FM:Module)}

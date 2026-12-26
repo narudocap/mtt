@@ -13,7 +13,10 @@
 ----     u := v    ai = v,      pi = u          (match the value of v against u)
 ----     u = v     ai = u, v,   pi = Y1, Y2     (fresh variables)
 ----     t : s     ai = t,      pi = Y1         (fresh variable)
----- An equality or membership condition is thus not tested by the unraveled
+---- An equality u = v one of whose sides has no defined symbol (no top of a
+---- left side, no built-in) is tested: v := u (or u := v) instead, since that
+---- side is a normal form (its variables are bound to normal forms). Other
+---- equalities, and membership conditions, are not tested by the unraveled
 ---- equations: they rewrite in more cases than M, so their termination
 ---- implies that of M (operational termination; Lucas, Marche and Meseguer,
 ---- IPL 2005). Each Ui is declared on kinds, from the kinds of its arguments
@@ -29,14 +32,14 @@
 ---- with AC axioms).
 ---- Usage: make N is UNRAVEL[M] endm      make N is UNRAVEL[M](all) endm
 ---- Imports are transformed (UNRAVEL[ME]), except BOOL, as in ID-REMOVE.
----- Documentation: the MTT 2.0 report (mtt-docs, latex/), Section "Matching
----- conditions: unraveling".
+---- Documentation: docs/transformers.md; its use in MTT: docs/routes.md.
 
 fmod UNRAVEL-CORE is
   pr EXTENDED-META-LEVEL .
   pr CONVERSION .
 
   sort UnravelResult .
+  ---- {equations, new operators, next free index}.
   op {_,_,_} : EquationSet OpDeclSet Nat -> UnravelResult [ctor] .
 
   var  M : Module .
@@ -58,6 +61,7 @@ fmod UNRAVEL-CORE is
   eq uVars((_:Constant, TL'), TL) = uVars(TL', TL) .
   eq uVars((_:Qid[NTL:NeTermList], TL'), TL) = uVars((NTL, TL'), TL) .
 
+  ---- uIn and uSub: membership and inclusion of term lists.
   op uIn : Term TermList -> Bool .
   eq uIn(T, (_, T, _)) = true .
   eq uIn(_, _) = false [owise] .
@@ -82,6 +86,7 @@ fmod UNRAVEL-CORE is
     = not (uFlag(AtS) or-else uSub(uVars((R, uEval(Cd)), empty), uVars(L, empty))) .
   eq uExtra(_) = false [owise] .
 
+  ---- nonexec and owise equations are never unraveled.
   op uFlag : AttrSet -> Bool .
   eq uFlag(nonexec _) = true .
   eq uFlag(owise _) = true .
@@ -123,6 +128,7 @@ fmod UNRAVEL-CORE is
     = if find(S, "\"", 0) == notFound then S
       else substr(S, 0, find(S, "\"", 0)) + uNoQuotes(substr(S, s find(S, "\"", 0), length(S))) fi .
 
+  ---- Fresh variable UY<n>x<k>:<kind>: the k-th new one of the step n.
   op uVar : Nat Nat Type -> Variable .
   eq uVar(N, N', K) = qid("UY" + string(N, 10) + "x" + string(N', 10) + ":" + string(K)) .
 
@@ -131,16 +137,54 @@ fmod UNRAVEL-CORE is
   ---- Xs the variables bound so far, the conditions left, r and the
   ---- attributes.
   op uChain : Module String Nat Term Type TermList Condition Term AttrSet ~> UnravelResult .
+  ---- No condition left: the last equation of the chain gives r.
   eq uChain(_, _, N, L, _, _, nil, R, AtS) = {(eq L = R [AtS] .), none, N} .
+  ---- u := v: L rewrites to a fresh Un(v, Xs); the chain goes on from Un(u, Xs).
   ceq uChain(M, S, N, L, K, Xs, (T := T') /\ Cd, R, AtS)
     = {(eq L = Q:Qid[T', Xs] [AtS] .) EqS, (op Q : uKind(M, T') uKinds(M, Xs) -> K [none] .) ODS:OpDeclSet, N'}
     if Q := uName(S, N)
     /\ {EqS, ODS, N'} := uChain(M, S, s N, Q[T, Xs], K, uVars(T, Xs), Cd, R, AtS) .
+  ---- An equality with a side without defined symbols is tested: as the
+  ---- variables of both sides are bound, and bound to normal forms, the
+  ---- value of that side is itself, and the other side must evaluate to it,
+  ---- which a matching condition expresses.
+  ceq uChain(M, S, N, L, K, Xs, (T = T') /\ Cd, R, AtS)
+    = uChain(M, S, N, L, K, Xs, (T' := T) /\ Cd, R, AtS)
+    if uIrred(uDefined(getEqs(M)), T') .
+  ---- The same when it is the left side that has no defined symbol.
+  ceq uChain(M, S, N, L, K, Xs, (T = T') /\ Cd, R, AtS)
+    = uChain(M, S, N, L, K, Xs, (T := T') /\ Cd, R, AtS)
+    if not uIrred(uDefined(getEqs(M)), T') /\ uIrred(uDefined(getEqs(M)), T) .
+  ---- Both sides have defined symbols: both are passed to Un, whose pattern has fresh variables.
   ceq uChain(M, S, N, L, K, Xs, (T = T') /\ Cd, R, AtS)
     = {(eq L = Q:Qid[T, T', Xs] [AtS] .) EqS, (op Q : K1:Type K2:Type uKinds(M, Xs) -> K [none] .) ODS:OpDeclSet, N'}
-    if Q := uName(S, N) /\ K1 := uKind(M, T) /\ K2 := uKind(M, T')
+    if not uIrred(uDefined(getEqs(M)), T') /\ not uIrred(uDefined(getEqs(M)), T)
+    /\ Q := uName(S, N) /\ K1 := uKind(M, T) /\ K2 := uKind(M, T')
     /\ {EqS, ODS, N'} := uChain(M, S, s N, Q[uVar(N, 1, K1), uVar(N, 2, K2), Xs],
                                           K, Xs, Cd, R, AtS) .
+
+  ---- The defined symbols: the names of the tops of the left sides (all the
+  ---- declarations of a name count as one, which only tests fewer
+  ---- conditions), and the built-ins with arguments; whether a term has none.
+  op uDefined : EquationSet -> QidSet [memo] .
+  eq uDefined(none) = none .
+  eq uDefined((eq F:Qid[_] = _ [_] .) EqS) = F:Qid ; uDefined(EqS) .
+  eq uDefined((ceq F:Qid[_] = _ if _ [_] .) EqS) = F:Qid ; uDefined(EqS) .
+  eq uDefined((eq C:Constant = _ [_] .) EqS) = getName(C:Constant) ; uDefined(EqS) .
+  eq uDefined((ceq C:Constant = _ if _ [_] .) EqS) = getName(C:Constant) ; uDefined(EqS) .
+  eq uDefined(E EqS) = uDefined(EqS) [owise] .
+
+  ---- Whether a term has no defined symbol: if_then_else_fi, == and =/= count as defined.
+  op uIrred : QidSet Term -> Bool .
+  eq uIrred(_, V:Variable) = true .
+  eq uIrred(QS:QidSet, C:Constant) = not getName(C:Constant) in QS:QidSet .
+  eq uIrred(QS:QidSet, F:Qid[NTL:NeTermList])
+    = not F:Qid in QS:QidSet and not F:Qid in ('if_then_else_fi ; '_==_ ; '_=/=_)
+      and uIrredL(QS:QidSet, NTL:NeTermList) .
+  op uIrredL : QidSet TermList -> Bool .
+  eq uIrredL(_, empty) = true .
+  eq uIrredL(QS:QidSet, (T, TL)) = uIrred(QS:QidSet, T) and uIrredL(QS:QidSet, TL) .
+  ---- t : s: only t is passed on, to Un; s is not tested.
   ceq uChain(M, S, N, L, K, Xs, (T : _) /\ Cd, R, AtS)
     = {(eq L = Q:Qid[T, Xs] [AtS] .) EqS, (op Q : K1:Type uKinds(M, Xs) -> K [none] .) ODS:OpDeclSet, N'}
     if Q := uName(S, N) /\ K1 := uKind(M, T)
@@ -158,17 +202,21 @@ fmod UNRAVEL-CORE is
   op uEqs : Module String Nat EquationSet ~> UnravelResult .
   eq uEqs(M, S, N, EqS) = uEqs(M, S, N, EqS, false) .
 
+  ---- The Bool is the option all; N is threaded through, each chain returns the next free index.
   op uEqs : Module String Nat EquationSet Bool ~> UnravelResult .
   eq uEqs(_, _, N, none, _) = {none, none, N} .
+  ---- A selected equation becomes its chain.
   ceq uEqs(M, S, N, (ceq L = R if Cd [AtS] .) EqS, B:Bool)
     = {EqS1:EquationSet EqS2:EquationSet, ODS1:OpDeclSet ODS2:OpDeclSet, N2:Nat}
     if uSel(ceq L = R if Cd [AtS] ., B)
     /\ {EqS1, ODS1, N1:Nat} := uChain(M, S, N, L, uKind(M, L), uVars(L, empty), Cd, R, uAts(AtS))
     /\ {EqS2, ODS2, N2} := uEqs(M, S, N1, EqS, B) .
+  ---- Any other equation is kept.
   ceq uEqs(M, S, N, E EqS, B:Bool) = {E EqS2:EquationSet, ODS2:OpDeclSet, N2:Nat}
     if not uSel(E, B) /\ {EqS2, ODS2, N2} := uEqs(M, S, N, EqS, B) .
 
   ---- Module setters (fmod, mod, fth, th).
+  ---- Each setter replaces one component and keeps the rest.
   op uSetOps : Module OpDeclSet -> Module .
   eq uSetOps(fmod H:Header is IL:ImportList sorts SS:SortSet . SSDS:SubsortDeclSet _ MAS:MembAxSet EqS endfm, ODS':OpDeclSet)
     = fmod H is IL sorts SS . SSDS ODS' MAS EqS endfm .
@@ -223,6 +271,7 @@ fmod UNRAVEL-CORE is
   eq unravelIn(M, FM:Module) = unravelIn(M, FM, false) .
 
   op unravelIn : Module Module Bool ~> Module .
+  ---- The kinds are read in FM; the chains replace the equations of M, and their operators join those of M.
   ceq unravelIn(M, FM:Module, B:Bool) = uSetOps(uSetEqs(M, EqS), getOps(M) ODS:OpDeclSet)
     if {EqS, ODS, _} := uEqs(FM, "-" + uSafe(string(getName(M))), 1, getEqs(M), B) .
 
@@ -242,6 +291,7 @@ fmod UNRAVEL-CORE is
   eq uCount(E EqS) = (if uExtra(E) then 1 else 0 fi) + uCount(EqS) .
 endfm
 
+---- The transformer: UNRAVEL-CORE on the flattened module, with the imports transformed apart.
 fmod UNRAVEL is
   pr UNRAVEL-CORE .
   inc MODULE-TRANSFORMER .
@@ -262,6 +312,7 @@ fmod UNRAVEL is
        then I else 'UNRAVEL(OPT:QidList)[I] fi) unravelImports(IL, OPT:QidList) .
   eq unravelImports(nil, _) = nil .
 
+  ---- FM, the last argument, is the flattened module; the option is nil or all, passed on to the imports.
   op unravel : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
     -> ModuleResult .
   ceq unravel(M, nil, _, _, _, FM)

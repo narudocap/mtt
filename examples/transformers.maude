@@ -1,0 +1,92 @@
+---- env -u MAUDE_LIB $MAUDE transformers.maude
+---- The transformers of MTT's routes, one at a time.
+load ../rl2eq.maude
+load ../id-remove.maude
+load ../unravel.maude
+load ../mb2os.maude
+load ../os2u.maude
+load ../nosorts.maude
+
+set include BOOL off .
+
+---- UNRAVEL: a matching condition binds Q, which the right side uses.
+fmod DIV is
+  sort Nat .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op half : Nat -> Nat .
+  vars N Q : Nat .
+  eq half(0) = 0 .
+  eq half(s 0) = 0 .
+  ceq half(s s N) = s Q if Q := half(N) .
+endfm
+make DIV-U is UNRAVEL[DIV] endm
+show all DIV-U .
+
+---- MB2OS: a membership gives the sort Even.
+fmod EVEN is
+  sorts Even Nat .
+  subsort Even < Nat .
+  op 0 : -> Even [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op half : Even -> Nat .
+  var E : Even .
+  mb s s E : Even .
+  eq half(0) = 0 .
+  eq half(s s E) = s half(E) .
+endfm
+make EVEN-MB is MB2OS[EVEN] endm
+show all EVEN-MB .
+
+---- OS2U: the sorts go into the names of the operators.
+fmod NLIST is
+  sorts Nat List .
+  subsort Nat < List .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op nil : -> List [ctor] .
+  op _;_ : List List -> List [ctor assoc id: nil] .
+  op len : List -> Nat .
+  var N : Nat .
+  var L : List .
+  eq len(nil) = 0 .
+  eq len(N ; L) = s len(L) .
+endfm
+make NLIST-ID is ID-REMOVE[NLIST] endm
+show all NLIST-ID .
+make NLIST-U is OS2U[NLIST-ID] endm
+show all NLIST-U .
+
+---- RL2EQ: the rules become equations (a rewrite condition a matching
+---- condition), so that the equations and the rules are checked together.
+mod TOKEN is
+  sorts Nat State .
+  op 0 : -> Nat [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op <_,_> : Nat Nat -> State [ctor] .
+  vars N M : Nat .
+  rl [pass] : < s N, M > => < N, s M > .
+  crl [twice] : < s s N, M > => < N, s s M > if < s N, M > => < N, s M > .
+endm
+make TOKEN-EQ is RL2EQ[TOKEN] endm
+show all TOKEN-EQ .
+
+---- NOSORTS: the sorts are forgotten; the membership condition is kept as
+---- the evaluation of its term; BOOL's built-ins get equations (BOOL is
+---- included here).
+set include BOOL on .
+fmod EVEN-B is
+  sorts Even Nat .
+  subsort Even < Nat .
+  op 0 : -> Even [ctor] .
+  op s_ : Nat -> Nat [ctor] .
+  op half : Nat -> Nat .
+  var N : Nat .
+  mb 0 : Even .
+  eq half(0) = 0 .
+  ceq half(s s N) = s half(N) if N : Even .
+  eq half(s N) = if N == 0 then 0 else half(N) fi [owise] .
+endfm
+make EVEN-B-NS is NOSORTS[EVEN-B] endm
+show all EVEN-B-NS .
+quit
