@@ -236,7 +236,7 @@ The answer is one of:
 | Answer | Meaning | Exit status |
 |---|---|---|
 | `YES` | the module terminates; the route and tool that proved it are named | 0 |
-| `NO` | the module does not terminate (only when the transformations changed nothing; a tool's `NO` on a transformed module says nothing about the original) | 4 |
+| `NO` | the module does not terminate, or, with conditions, is not operationally terminating (only when the transformations changed nothing; a tool's `NO` on a transformed module says nothing about the original) | 4 |
 | `UNKNOWN` | no tool could prove it within the time limit (60 s per run, `--timeout`) | 1 |
 | `UNSUPPORTED` | the module uses something out of MTT's scope (see above) | 2 |
 | `ERROR` | something went wrong: the file, the module name, or a program | 3 |

@@ -157,8 +157,10 @@ def answer_line(res):
             what, res['module'], under, by['route'], TOOL_NAMES.get(by['tool'], by['tool']))
     if a == 'NO':
         by = res['by']
-        return 'NO: the %s of %s do not terminate (route %s, %s)' % (
-            res.get('checked', 'equations'), res['module'], by['route'], TOOL_NAMES.get(by['tool'], by['tool']))
+        return 'NO: the %s of %s %s (route %s, %s)' % (
+            res.get('checked', 'equations'), res['module'],
+            'are not operationally terminating' if res.get('operational') else 'do not terminate',
+            by['route'], TOOL_NAMES.get(by['tool'], by['tool']))
     if a == 'UNKNOWN':
         return 'UNKNOWN: neither termination nor non-termination could be proved'
     if a == 'UNSUPPORTED':

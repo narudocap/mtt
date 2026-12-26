@@ -1048,15 +1048,17 @@ def proof_document(res, route, problem, symbols, output):
 def no_proof_document(res, route, problem, symbols, output):
     """A readable proof of non-termination: the claim, why the problem is
     the module itself (no_transfer's conditions), the names, the problem,
-    and the tool's proof."""
+    and the tool's proof. With conditions, what is proved is operational
+    non-termination: the evaluation of the conditions may not end, even if
+    there is no infinite rewrite sequence."""
     tool = TOOL_NAMES.get(res['by']['tool'], res['by']['tool'])
     what = res.get('checked', 'equations')
     cond = route.get('conditional')
-    out = ['Non-termination proof by MTT 2.0',
+    claim = 'are not operationally terminating' if cond else 'do not terminate'
+    pclaim = 'is not operationally terminating' if cond else 'does not terminate'
+    out = ['%s proof by MTT 2.0' % ('Operational non-termination' if cond else 'Non-termination'),
            '',
-           wrap('Claim: the %s of %s (%s) do not terminate%s.'
-                % (what, res['module'], res['file'],
-                   ' (they are not operationally terminating)' if cond else ''), ''),
+           wrap('Claim: the %s of %s (%s) %s.' % (what, res['module'], res['file'], claim), ''),
            'Route %s, proved by %s.' % (route['route'], tool),
            '']
     out.append(wrap('1. The problem is the module itself.', ''))
@@ -1074,14 +1076,14 @@ def no_proof_document(res, route, problem, symbols, output):
     out += ['  %-16s %s/%d' % (t, m, a) for t, m, a in symbols]
     out += ['', '3. The problem given to %s.' % tool, '']
     out += ['  ' + l if l else '' for l in problem.rstrip().splitlines()]
-    out += ['', '4. The proof of %s that the problem does not terminate.' % tool, '']
+    out += ['', '4. The proof of %s that the problem %s.' % (tool, pclaim), '']
     keep = [l for l in output.splitlines()
             if not l.startswith('Cannot find out cpu time') and not l.startswith('proof of /')]
     while keep and not keep[0].strip():
         keep.pop(0)
     out += ['  ' + l if l else '' for l in keep]
-    out += ['', wrap('5. Conclusion: the problem does not terminate, so, by 1, the %s of %s do not '
-                     'terminate.' % (what, res['module']), '')]
+    out += ['', wrap('5. Conclusion: the problem %s, so, by 1, the %s of %s %s.'
+                     % (pclaim, what, res['module'], claim), '')]
     return '\n'.join(out) + '\n'
 
 
@@ -1462,6 +1464,8 @@ def termination(file, module, rules=False, route_names=None, tools=TOOLS, timeou
         # another relation, and it stays the answer
         if not winner:
             res['answer'], res['by'] = 'NO', {'route': no[0], 'tool': no[1]}
+            # with conditions, operational non-termination (see no_proof_document)
+            res['operational'] = bool(results[no[0]].get('conditional'))
             problem, symbols = run.built[no[0]]
             res['proof'] = no_proof_document(res, results[no[0]], problem, symbols, noes[no])
     if res.get('proof') and out_dir:

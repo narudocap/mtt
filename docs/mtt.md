@@ -95,7 +95,10 @@ The answer is `YES` (with the route and the tool), `NO` (likewise),
 `UNKNOWN`, `UNSUPPORTED` or `ERROR` (for instance, no such module in the
 file); the exit status is 0, 4, 1, 2 or 3. A `NO` comes only from the route
 `nosorts`, when that route changes nothing and its problem rewrites exactly
-as the module does ({ref}`When a NO is the module's <no-answer>`). Any
+as the module does ({ref}`When a NO is the module's <no-answer>`); for a
+conditional module it is operational non-termination (the answer and the
+proof, *Operational non-termination proof by MTT 2.0*, say so), which does
+not exclude that every rewrite sequence is finite. Any
 other `NO` is about the transformed system, and says nothing about the
 module: the answer is then `UNKNOWN`. A `YES` on a `+innermost`, `+innermost+cs` or `+cs` route proves
 that Maude's evaluation terminates (with its strategy), not that every

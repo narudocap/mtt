@@ -92,9 +92,11 @@ stopped. [The routes](routes.md) explains them.
   ([The proof](mtt.md#the-proof)); `--proof FILE` writes it to a file.
 
 `NO`
-: the equations (and rules) do not terminate. Only from the route
-  `nosorts`, when the module is already a rewrite system: one sort, no
-  memberships, no identities, no `owise`, ...
+: the equations (and rules) do not terminate; with conditional ones, they
+  are not *operationally* terminating: the evaluation of a condition may
+  not end, even if there is no infinite rewrite sequence. Only from the
+  route `nosorts`, when the module is already a rewrite system: one sort,
+  no memberships, no identities, no `owise`, ...
   ({ref}`When a NO is the module's <no-answer>`). The proof says why, and
   gives the tool's.
 

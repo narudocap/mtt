@@ -284,7 +284,9 @@ Maude's strategy, another relation, and stays the answer when `nosorts`
 gets a `NO`. With
 `set include BOOL off .`, Lucas's two modules that differ only in the order
 of their last two equations (one loops in Maude, the other does not) both
-get `NO`: neither is operationally terminating.
+get `NO`: neither is operationally terminating, which does not mean that
+they have infinite rewrite sequences (the answer and the proof say
+*operationally*).
 
 ## Limitations
 
