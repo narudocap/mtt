@@ -109,8 +109,8 @@ stopped. [The routes](routes.md) explains them.
 `UNSUPPORTED`
 : the module has, declared or imported (used or not), built-in operators
   with arguments other than `BOOL`'s polymorphic ones (those of `NAT`,
-  `INT`, `STRING`, …), which C++ code evaluates, or has a statement whose
-  left side is a variable.
+  `INT`, `STRING`, …), which C++ code evaluates, operators with the `iter`
+  attribute, or a statement whose left side is a variable.
 
 ## By hand
 

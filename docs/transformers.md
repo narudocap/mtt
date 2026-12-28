@@ -185,7 +185,7 @@ endfm
 tools without sorts: one sort `U`, an operator per list of argument sorts,
 each equation specialized, and guarded coercions for terms whose sort goes
 down. `M` must have neither memberships (apply `MB2OS` first) nor identities
-(apply `ID-REMOVE` first).
+(apply `ID-REMOVE` first), nor operators with the `iter` attribute.
 
 ```maude
 make NLIST-U is OS2U[NLIST-ID] endm

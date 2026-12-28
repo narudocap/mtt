@@ -177,8 +177,9 @@ can be equal or not to anything, and it is not implemented.
 The other built-in operators with arguments (those of `NAT`, `INT`,
 `FLOAT`, `STRING`, `QID`, ...) are evaluated by C++ code; a module that
 has one, declared or imported, used or not (its flattened form is
-checked), is `UNSUPPORTED`; so is one with a statement whose left side is
-a variable.
+checked), is `UNSUPPORTED`; so is one with an operator with the `iter`
+attribute (mainly `NAT`'s `s_`, where 2 is `s_^2(0)`), and one with a
+statement whose left side is a variable.
 
 Equations with the `owise` attribute are taken as ordinary equations. Maude
 uses an `owise` equation on a term only when no other equation applies to it
@@ -233,8 +234,7 @@ left out are listed, with the reason.
 ## The TPDB problem
 
 The problem has the operators and variables, renamed to names the tools
-read (`_+_` is `plus`, `0` is `n0`, ...), the equations as rules (a term
-`s^3(0)` of an operator with `iter` written `s(s(s(0)))`), and:
+read (`_+_` is `plus`, `0` is `n0`, ...), the equations as rules, and:
 
 - `(THEORY (AC f) (A g) (C h))` for the associativity and commutativity
   attributes;

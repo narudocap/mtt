@@ -35,7 +35,9 @@ not in git: copy {src}`mtt.env.example`), else from the `PATH`:
 | `JAVA` | Java, for AProVE | `java` on the `PATH` |
 | `APROVE_JAR` | AProVE's `aprove.jar` | none: AProVE is not used |
 | `YICES2` | Yices 2's `yices`, for AProVE | `yices` on the `PATH` |
-| `DOCKER` | Docker, for MU-TERM and NaTT | `docker` on the `PATH` |
+| `MUTERM` | MU-TERM's binary, run directly | `muterm` on the `PATH`; none: in Docker |
+| `NATT` | NaTT's binary (`NaTT.exe`), run directly, with `z3` on the `PATH` | `NaTT` or `NaTT.exe` on the `PATH`; none: in Docker |
+| `DOCKER` | Docker, for MU-TERM and NaTT when they are not installed | `docker` on the `PATH` |
 | `MUTERM_IMAGE` | MU-TERM's image | `raulgut/muterm-image:term-comp2025` |
 | `NATT_IMAGE` | NaTT's image | `natt:local` |
 
@@ -94,11 +96,21 @@ changes since. {src}`backends/muterm-local.sh` runs it:
 
     docker pull raulgut/muterm-image:term-comp2025
 
-On Linux, Docker must be running. On macOS (also on Apple silicon, through
+In Docker, its engine must be running; `mtt.py --check` says so when it
+does not answer. On macOS (also on Apple silicon, through
 Rosetta), install [Colima](https://github.com/abiosoft/colima) and Docker's
 command line (`brew install colima docker`): `muterm-local.sh` starts Colima
 when it is not running. The image is also archived on Zenodo (record
-22045719), as a file for `docker load -i`.
+22045719), as a file for `docker load -i`; it loads as
+`termcomp/2025_muterm-image:term-comp2025`, so either tag it with the
+default name or set `MUTERM_IMAGE` to it:
+
+    docker load -i FILE
+    docker tag termcomp/2025_muterm-image:term-comp2025 raulgut/muterm-image:term-comp2025
+
+On Linux, MU-TERM can also run without Docker: set `MUTERM` to its binary
+(Linux x86-64; the `muterm` of the image, for instance, taken out with
+`docker cp`), or put it on the `PATH` as `muterm`.
 
 MU-TERM's reader of Maude/OBJ syntax fails on every module, with or without
 equations (`Missing field in record construction trsEquations`), in this
@@ -113,7 +125,11 @@ in a small image built from its sources, for the host's architecture
     backends/natt-docker/build.sh
 
 {src}`backends/natt-local.sh` runs it, under Docker as MU-TERM (Colima on
-macOS). NaTT reads no text format: {src}`backends/trs2xtc.py` converts the TPDB
+macOS). NaTT can also run without Docker: compile it from its sources
+(`make` gives `bin/NaTT.exe`; it needs OCaml with `ocamlfind`, `ocamlgraph`,
+`re` and `xml-light`, as in {src}`backends/natt-docker/Dockerfile`), put Z3's
+`z3` on the `PATH`, and set `NATT` to `NaTT.exe` (or put it on the `PATH` as
+`NaTT` or `NaTT.exe`). NaTT reads no text format: {src}`backends/trs2xtc.py` converts the TPDB
 problem to XTC, the TPDB's XML format. `mtt.py` gives NaTT the problems without conditions under full
 rewriting, AC and C axioms included.
 

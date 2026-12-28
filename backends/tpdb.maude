@@ -5,8 +5,9 @@
 ----                FLAGS among a (assoc), c (comm), i (some identity),
 ----                strat:I1:...:In (its strat attribute), frozen:I1:...:In
 ----                (its frozen attribute), special (a built-in with
-----                arguments), and kinds:K1,...,Kn,K (the kinds of its
-----                arguments and of its result, to tell ad-hoc overloading).
+----                arguments), iter, and kinds:K1,...,Kn,K (the kinds of
+----                its arguments and of its result, to tell ad-hoc
+----                overloading).
 ----   tpdbEqs(M)   (rule L R) for an equation, (crule L R C1 ... Cn) for a
 ----                conditional one, with Ci (match U V) for U := V, (eq U V)
 ----                for U = V, and (mb T) for T : S; the nonexec equations are
@@ -98,6 +99,7 @@ fmod TPDB-OUT is
   eq tpdbFlags(strat(NL) AtS, TyL) = " strat" + tpdbNats(NL) + tpdbFlags(AtS, TyL) .
   eq tpdbFlags(frozen(NL) AtS, TyL) = " frozen" + tpdbNats(NL) + tpdbFlags(AtS, TyL) .
   eq tpdbFlags(special(_) AtS, Ty TyL) = " special" + tpdbFlags(AtS, Ty TyL) .
+  eq tpdbFlags(iter AtS, TyL) = " iter" + tpdbFlags(AtS, TyL) .
   eq tpdbFlags(_, _) = "" [owise] .
 
   op tpdbNats : NatList -> String .

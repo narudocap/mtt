@@ -40,9 +40,10 @@
 ---- attributes (apply ID-REMOVE first): without the sorts, a variable of a
 ---- sort that excludes the identity element can match it, and an equation
 ---- such as s(N) + Z = s(N + Z), with Z : NzNat and 0 the identity of _+_,
----- applies to s(N) itself, with Z = 0, and loops. Operators with a
----- special attribute and arguments (built-ins) lose their built-in
----- evaluation; a warning is given. The result is flat (no imports); rules
+---- applies to s(N) itself, with Z = 0, and loops. Nor operators with the
+---- iter attribute: f^n(t) would need a label for each application.
+---- Operators with a special attribute and arguments (built-ins) lose their
+---- built-in evaluation; a warning is given. The result is flat (no imports); rules
 ---- are dropped. No options.
 ---- Usage: make N is OS2U[M] endm
 ---- Documentation: docs/transformers.md; its use in MTT: docs/routes.md.
@@ -181,26 +182,11 @@ fmod OS2U is
   ---- of the least sorts of its arguments (an operator with axioms: of its kind, axLab)
   eq floor(M, V) = qid(string(getName(V)) + ":U") .
   eq floor(M, C) = qid(string(getName(C)) + ".U") .
-  ---- an iterated term f^n(t) (f with the iter attribute, as the s_ of NAT: 2 is s_^2(0))
-  ---- is n applications of f, each labelled with the floor of its own argument
-  ---- (s_-NzNat(s_-Zero(0)))
-  ceq floor(M, F[T]) = floor(M, unIter(qid(substr(string(F), 0, P:Nat)), N, T))
-    if P:Nat := rfind(string(F), "^", length(string(F)))
-    /\ N := rat(substr(string(F), s P:Nat, length(string(F))), 10)
-    /\ iterOp(getOps(M), qid(substr(string(F), 0, P:Nat))) .
   eq floor(M, F[NTL])
     = (if axOp(M, F, leastSorts(M, NTL)) then axLab(M, F, leastSort(M, F[NTL]))
-       else lab(F, leastSorts(M, NTL)) fi)[floors(M, NTL)] [owise] .
+       else lab(F, leastSorts(M, NTL)) fi)[floors(M, NTL)] .
   eq floors(M, (T, TL)) = floor(M, T), floors(M, TL) .
   eq floors(_, empty) = empty .
-
-  op unIter : Qid Nat Term -> Term .
-  eq unIter(F, 0, T) = T .
-  eq unIter(F, s N, T) = F[unIter(F, N, T)] .
-
-  op iterOp : OpDeclSet Qid -> Bool .
-  eq iterOp((op F : _ -> _ [iter _] .) ODS, F) = true .
-  eq iterOp(_, _) = false [owise] .
 
   op leastSorts : Module TermList -> TypeList .
   eq leastSorts(M, (T, TL)) = leastSort(M, T) leastSorts(M, TL) .
@@ -391,6 +377,8 @@ fmod OS2U is
        else warning("OS2U: the module has memberships; apply MB2OS first.") fi)
       (if hasIds(getOps(M))
        then warning("OS2U: the module has identity attributes; apply ID-REMOVE first.") else nil fi)
+      (if hasIter(getOps(M))
+       then warning("OS2U: the module has operators with the iter attribute, not handled.") else nil fi)
       (if specials(getOps(M)) then
          warning("OS2U: operators with a special attribute (built-ins) lose their built-in evaluation.")
        else nil fi) .
@@ -400,6 +388,10 @@ fmod OS2U is
   eq hasIds((op _ : _ -> _ [left-id(_) _] .) ODS) = true .
   eq hasIds((op _ : _ -> _ [right-id(_) _] .) ODS) = true .
   eq hasIds(_) = false [owise] .
+
+  op hasIter : OpDeclSet -> Bool .
+  eq hasIter((op _ : _ -> _ [iter _] .) ODS) = true .
+  eq hasIter(_) = false [owise] .
 
   op specials : OpDeclSet -> Bool .
   eq specials((op _ : _ Tp -> _ [special(_) _] .) ODS) = true .
@@ -425,10 +417,11 @@ fmod OS2U is
 
   op os2u : ModuleList QidList ModuleExpressionList ViewList ParameterList ModuleList
     -> ModuleResult .
-  ---- transformed only if M has no memberships and no identities; otherwise only the warnings
+  ---- transformed only if M has no memberships, no identities and no iter attributes;
+  ---- otherwise only the warnings
   ceq os2u(_, nil, _, _, _, FM:Module) = {os2uFlat(FM:Module), osMsgs(FM:Module)}
-    if getMbs(FM:Module) == none and not hasIds(getOps(FM:Module)) .
+    if getMbs(FM:Module) == none and not hasIds(getOps(FM:Module)) and not hasIter(getOps(FM:Module)) .
   ceq os2u(_, nil, _, _, _, FM:Module) = {nil, osMsgs(FM:Module)}
-    if getMbs(FM:Module) =/= none or hasIds(getOps(FM:Module)) .
+    if getMbs(FM:Module) =/= none or hasIds(getOps(FM:Module)) or hasIter(getOps(FM:Module)) .
   eq os2u(_, _, _, _, _, _) = {nil, warning("OS2U expects one module and no options.")} [owise] .
 endfm

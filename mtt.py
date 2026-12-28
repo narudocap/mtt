@@ -100,10 +100,10 @@ def check():
         code, v = version_line([d, '--version'])
         row('DOCKER', code == 0, '%s (%s)' % (d, v))
     else:
-        row('DOCKER', False, 'not found: no MU-TERM, no NaTT')
+        row('DOCKER', False, 'not found: MU-TERM and NaTT only if installed (MUTERM, NATT)')
     for t in termination.TOOLS:
         why = termination.tool_missing(t)
-        row(TOOL_NAMES[t], not why, why or 'available')
+        row(TOOL_NAMES[t], not why, why or 'available (%s)' % termination.tool_where(t))
     tools = termination.tools_available()
     row('external tools', bool(tools), ', '.join(tools) if tools else
         'none: MTT needs at least one of %s' % ', '.join(TOOL_NAMES[t] for t in termination.TOOLS))

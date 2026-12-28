@@ -14,7 +14,11 @@ Settings:
   APROVE_JAR    AProVE's aprove.jar
   YICES2        Yices 2's yices, which backends/yices1-shim/yices calls for
                 AProVE
-  DOCKER        docker, for MU-TERM
+  MUTERM        MU-TERM's binary (Linux x86-64), run directly; without it,
+                MU-TERM runs in Docker
+  NATT          NaTT's binary (NaTT.exe of its build), run directly, with
+                z3 on the PATH; without it, NaTT runs in Docker
+  DOCKER        docker, for MU-TERM and NaTT when they are not installed
   MUTERM_IMAGE  MU-TERM's image (default raulgut/muterm-image:term-comp2025)
   NATT_IMAGE    NaTT's image (default natt:local, built with
                 backends/natt-docker/build.sh)
@@ -36,10 +40,12 @@ DEFAULTS = {
     'NATT_IMAGE': 'natt:local',
 }
 ON_PATH = {
-    'MAUDE': 'maude',
-    'JAVA': 'java',
-    'YICES2': 'yices',
-    'DOCKER': 'docker',
+    'MAUDE': ('maude',),
+    'JAVA': ('java',),
+    'YICES2': ('yices',),
+    'MUTERM': ('muterm',),
+    'NATT': ('NaTT', 'NaTT.exe'),
+    'DOCKER': ('docker',),
 }
 
 
@@ -80,8 +86,12 @@ def get(key):
     value = os.environ.get(key)
     if value:
         return value
+    for name in ON_PATH.get(key, ()):
+        found = which(name)
+        if found:
+            return found
     if key in ON_PATH:
-        return which(ON_PATH[key])
+        return None
     return DEFAULTS.get(key)
 
 

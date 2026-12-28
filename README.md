@@ -17,8 +17,9 @@ associativity, commutativity and identity axioms, `owise` equations, the
 evaluation strategies `strat` and `frozen`, and `BOOL`'s polymorphic
 built-ins (`if_then_else_fi`, `_==_`, `_=/=_`). Out of scope: modules
 with other built-in operators with arguments, declared or imported, used
-or not (those of `NAT`, `INT`, `STRING`, ...), and statements whose left
-side is a variable.
+or not (those of `NAT`, `INT`, `STRING`, ...), operators with the `iter`
+attribute (mainly `NAT`'s `s_`), and statements whose left side is a
+variable.
 
 The full user documentation is at <https://narudocap.github.io/mtt/> (see
 [Documentation](#documentation) to build it locally).
@@ -95,7 +96,10 @@ The commands below are run in this folder.
 
 MTT runs every tool it finds, in parallel, and takes the first proof; each
 additional tool proves some more modules. AProVE is the simplest to install
-(only Java) and proves the most. In macos, MU-TERM and NaTT run in Docker containers.
+(only Java) and proves the most. MU-TERM and NaTT run directly when they are
+installed (their binaries in `MUTERM` and `NATT`, or on the `PATH`; NaTT
+with `z3` on the `PATH`), which is possible on Linux; otherwise in Docker
+containers, which needs Docker installed and its engine running.
 
 **AProVE** ([aprove.informatik.rwth-aachen.de](https://aprove.informatik.rwth-aachen.de/))
 is a single file, `aprove.jar`, run with Java 11 or later; with Yices 2
@@ -118,7 +122,15 @@ it proves more.
    no longer available; MTT's shim `backends/yices1-shim/yices` runs Yices
    2 in its place.
 
-**Docker**, for MU-TERM and NaTT:
+**MU-TERM and NaTT installed**, on Linux, without Docker: MU-TERM's binary
+(Linux x86-64; it is also the `muterm` in its image), and NaTT compiled from
+[its sources](https://github.com/AkihisaYamada/NaTT) (`make` gives
+`bin/NaTT.exe`) with [Z3](https://github.com/Z3Prover/z3) on the `PATH`. Set
+`MUTERM` and `NATT` to them in step 5 (or put them on the `PATH` as
+`muterm`, and `NaTT` or `NaTT.exe`). Then the rest of this step is not
+needed.
+
+**Docker**, for MU-TERM and NaTT when they are not installed:
 
 - macOS, with [Colima](https://github.com/abiosoft/colima) as the virtual
   machine:
@@ -141,6 +153,11 @@ it proves more.
 ```
 docker pull raulgut/muterm-image:term-comp2025
 ```
+
+Without access to Docker Hub, the copy on Zenodo (record 22045719) loads,
+with `docker load -i`, as `termcomp/2025_muterm-image:term-comp2025`:
+`docker tag` it as `raulgut/muterm-image:term-comp2025`, or set
+`MUTERM_IMAGE` to that name.
 
 **NaTT**: an image built from [NaTT](https://github.com/AkihisaYamada/NaTT)'s
 sources (a few minutes; on macOS, with Colima running):
@@ -170,7 +187,8 @@ JAVA=/opt/homebrew/opt/openjdk/bin/java
 ```
 
 On Linux, the first two lines suffice. The other settings (`YICES2`,
-`DOCKER`, `MUTERM_IMAGE`, `NATT_IMAGE`) are listed in `mtt.env.example`.
+`MUTERM`, `NATT`, `DOCKER`, `MUTERM_IMAGE`, `NATT_IMAGE`) are listed in
+`mtt.env.example`.
 
 ### 6. Check
 
@@ -187,9 +205,9 @@ ok JAVA            /opt/homebrew/opt/openjdk/bin/java (openjdk version "23.0.1" 
 ok APROVE_JAR      /Users/yourname/aprove/aprove.jar
 ok YICES2          /opt/homebrew/bin/yices (Yices 2.7.0)
 ok DOCKER          /opt/homebrew/bin/docker (Docker version 29.10.1, build c48360f51c)
-ok AProVE          available
-ok MU-TERM         available
-ok NaTT            available
+ok AProVE          available (/Users/yourname/aprove/aprove.jar)
+ok MU-TERM         available (in Docker, image raulgut/muterm-image:term-comp2025)
+ok NaTT            available (in Docker, image natt:local)
 ok external tools  aprove, muterm, natt
 ```
 
@@ -254,9 +272,9 @@ why); `python3 mtt.py --help` lists them, and `docs/mtt.md` explains them.
 | For | Needs | Checked with |
 |---|---|---|
 | `mtt.py`, the transformers | Python 3.8 or later; Maude alpha 165 or later (module transformers) | Python 3.12.12; Maude alpha 167 (macOS arm64) |
-| AProVE | Java 11 or later, `aprove.jar` (in `APROVE_JAR`); Yices 2 for its SMT problems | release `master_2026_02_15` on OpenJDK 23.0.1; Yices 2.7.0 |
-| MU-TERM | Docker (on macOS, Colima) and the image `raulgut/muterm-image:term-comp2025` | MU-TERM 5.0 in that image |
-| NaTT | Docker (on macOS, Colima) and NaTT's image, built with `backends/natt-docker/build.sh` | NaTT 2.2, commit `eed88db`, with Z3 from Debian 12 |
+| AProVE | Java 11 or later, `aprove.jar` (in `APROVE_JAR`); Yices 2 (optional) for its SMT problems | release `master_2026_02_15` on OpenJDK 23.0.1; Yices 2.7.0 |
+| MU-TERM | its binary (Linux x86-64), or Docker (on macOS, Colima) and the image `raulgut/muterm-image:term-comp2025` | MU-TERM 5.0 in that image |
+| NaTT | its binary and `z3`, or Docker (on macOS, Colima) and NaTT's image, built with `backends/natt-docker/build.sh` | NaTT 2.2, commit `eed88db`, with Z3 from Debian 12 |
 
 Docker 29.10.1 and Colima 0.10.3 on macOS, Apple silicon.
 `docs/installation.md` gives more details on each program.
@@ -269,7 +287,7 @@ Docker 29.10.1 and Colima 0.10.3 on macOS, Apple silicon.
 | `backends/termination.py` | its engine: the routes, the TPDB problems, the tools |
 | `backends/tpdb.maude` | what the engine reads of a module (operators, equations, features) |
 | `rl2eq.maude`, `id-remove.maude`, `nosorts.maude`, `mb2os.maude`, `os2u.maude`, `unravel.maude` | the transformers of the routes: rules, identities, sorts forgotten, memberships, sorts in the names, conditions |
-| `backends/muterm-local.sh`, `backends/natt-local.sh`, `backends/trs2xtc.py` | MU-TERM and NaTT in containers; TPDB to XTC for NaTT |
+| `backends/muterm-local.sh`, `backends/natt-local.sh`, `backends/trs2xtc.py` | MU-TERM and NaTT, installed or in containers; TPDB to XTC for NaTT |
 | `backends/yices1-shim/` | the Yices 1 command line for AProVE |
 | `mttenv.py`, `mtt.env.example` | where the programs are (copy to `mtt.env`, not in git) |
 | `mttload.py` | loads the user's file without its `quit` |

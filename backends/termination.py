@@ -78,7 +78,8 @@ NATT_LOCAL = str(HERE / 'natt-local.sh')        # NaTT in a container (natt-dock
 TOOLS = ('aprove', 'muterm', 'natt')
 TOOL_NAMES = {'aprove': 'AProVE', 'muterm': 'MU-TERM', 'natt': 'NaTT'}
 # AProVE calls Yices 1 (`yices -e FILE`, Yices 1's language); this folder has
-# a `yices` that translates for Yices 2 (YICES2), put first on AProVE's PATH only.
+# a `yices` that translates for Yices 2 (YICES2), put first on AProVE's PATH
+# only, when there is a Yices 2 (without it, AProVE runs without SMT).
 YICES1_SHIM = str(HERE / 'yices1-shim')
 TRANSFORMERS = ['backends/tpdb.maude', 'rl2eq.maude', 'id-remove.maude', 'nosorts.maude', 'mb2os.maude',
                 'os2u.maude', 'unravel.maude']
@@ -478,16 +479,10 @@ def analyse(sess, module, rules):
     text = sess.string('tpdbEqs(%s)' % q) + (sess.string('tpdbRules(%s)' % q) if feats['rules'] else '')
     trees = sexprs(text)
 
-    def unit(name, n):
-        """The operator of f^n(t), an iterated term (iter attribute: Maude
-        writes 2 as s_^2(0)), is f; others are themselves."""
-        m = re.match(r'^(.+)\^(\d+)$', name)
-        return m.group(1) if m and n == 1 and (name, 1) not in ops and (m.group(1), 1) in ops else name
-
     def keys(ts):
         out = set()
         for t in subterms(ts):
-            k = (unit(t[0], len(t) - 1), len(t) - 1)
+            k = (t[0], len(t) - 1)
             out.add(k if k in ops or (t[0], 2) not in ops else (t[0], 2))
         return out
     used = keys(trees)
@@ -533,6 +528,8 @@ def analyse(sess, module, rules):
                                if k in BOOL_BUILTINS and any('special' in d[0] for d in o.decls))
     specials = sorted({k[0] for k, o in ops.items()
                        if k not in BOOL_BUILTINS and any('special' in d[0] for d in o.decls)})
+    # iter: f^n(t) stands for n applications of f; mainly NAT's s_, already out
+    iters = sorted({k[0] for k, o in ops.items() if any('iter' in d[0] for d in o.decls)})
     feats['no_transfer'] = no_transfer(feats, ops, trees)
     # BOOL's _==_ and _=/=_ are in the module (BOOL included, as by default)
     feats['bool_specials'] = any('special' in d[0] for k in (('_==_', 2), ('_=/=_', 2)) if k in ops
@@ -541,6 +538,9 @@ def analyse(sess, module, rules):
     if specials:
         scope.append('built-in operators with arguments (special attribute) in the module or its '
                      'imports, evaluated by C++ code, not by equations: %s' % ' '.join(specials))
+    if iters:
+        scope.append('operators with the iter attribute in the module or its imports: %s'
+                     % ' '.join(iters))
     n = feats['varlhseqs'] + (feats['varlhsrls'] if feats['rules'] else 0)
     if n:
         scope.append('%d statement%s whose left side is a variable (it rewrites every term of its kind)'
@@ -813,8 +813,7 @@ def tpdb(ops_text, eqs_text, strategy='full', drop=()):
     conditional (CONDITIONTYPE ORIENTED) or with a THEORY, and a STRATEGY,
     whose replacement map comes from the strat attributes (NOSORTS and RL2EQ
     make Maude's strategies explicit). The equations whose left side has an
-    operator of drop at the top are left out. A term f^n(t) of an operator
-    f with the iter attribute is written f(...f(t)...).
+    operator of drop at the top are left out.
     A matching condition U := V is the oriented condition V -> U; an equality
     U = V is U -> V when V has no defined symbol (every instance by normal
     forms, as Maude binds variables, is a normal form: the condition is
@@ -836,29 +835,13 @@ def tpdb(ops_text, eqs_text, strategy='full', drop=()):
     def key(t):
         """The operator of a term (an assoc one is flattened)."""
         n = len(t) - 1
-        it = iterated(t)
-        if it:
-            return (it[0], 1)
         if (t[0], n) not in ops and n > 2 and (t[0], 2) in ops and ops[(t[0], 2)].assoc:
             return (t[0], 2)
         return (t[0], n)
 
-    def iterated(t):
-        """(f, n) for f^n(t) with f unary (Maude writes s^3(0) for s(s(s(0))))."""
-        m = re.match(r'^(.+)\^(\d+)$', t[0])
-        if m and len(t) == 2 and (t[0], 1) not in ops and (m.group(1), 1) in ops:
-            return m.group(1), int(m.group(2))
-        return None
-
     def show(t):
         if isinstance(t, str):                     # ?X:S, a variable
             return var(t[1:])
-        it = iterated(t)
-        if it:
-            r = show(t[1])
-            for _ in range(it[1]):
-                r = '%s(%s)' % (fn(it[0], 1), r)
-            return r
         k = key(t)
         f, args = fn(*k), t[1:]
         if not args:
@@ -1154,8 +1137,9 @@ _IMAGES = {}
 
 def _image_missing(image):
     """Why the Docker image cannot be used, or None. When the Docker engine
-    does not answer (Colima stopped, say) the image is not looked for: the
-    scripts start Colima themselves."""
+    does not answer, with Colima installed (stopped, say) the image is not
+    looked for: the scripts start Colima themselves; without it (Linux,
+    Docker Desktop) nothing starts the engine, and the tool cannot run."""
     if image not in _IMAGES:
         env = dict(os.environ)
         if which('colima'):
@@ -1167,16 +1151,35 @@ def _image_missing(image):
                 _IMAGES[image] = None
             elif 'No such image' in p.stderr or 'not found' in p.stderr.lower():
                 _IMAGES[image] = 'no image %s' % image
+            elif which('colima'):
+                _IMAGES[image] = None              # the engine is not running: the scripts start Colima
             else:
-                _IMAGES[image] = None              # the engine is not running
-        except (OSError, subprocess.TimeoutExpired):
-            _IMAGES[image] = None
+                msg = (p.stderr.strip().splitlines() or ['no answer'])[-1]
+                _IMAGES[image] = 'the Docker engine does not answer (%s)' % msg[:200]
+        except (OSError, subprocess.TimeoutExpired) as e:
+            _IMAGES[image] = (None if which('colima') else
+                              'the Docker engine does not answer (%s)' % (str(e)[:200] or 'timeout'))
     return _IMAGES[image]
 
 
 def which(name):
     import shutil
     return shutil.which(name)
+
+
+def native(tool):
+    """The binary of MU-TERM or NaTT installed here (MUTERM, NATT), run
+    directly by muterm-local.sh and natt-local.sh; None: they use Docker."""
+    b = mttenv.get(tool.upper())
+    return b if _runnable(b) else None
+
+
+def tool_where(tool):
+    """How tool runs, for mtt.py --check."""
+    if tool in ('muterm', 'natt'):
+        b = native(tool)
+        return b if b else 'in Docker, image %s' % mttenv.get(tool.upper() + '_IMAGE')
+    return mttenv.get('APROVE_JAR')
 
 
 def tool_missing(tool):
@@ -1187,16 +1190,22 @@ def tool_missing(tool):
             return 'AProVE: APROVE_JAR (environment or mtt.env) is not an aprove.jar: %s' % jar
         if not _runnable(mttenv.get('JAVA')):
             return 'AProVE: no java (set JAVA, or put java on the PATH)'
-        if not _runnable(mttenv.get('YICES2')):
-            return 'AProVE: no Yices 2 for the Yices 1 shim (set YICES2, or put yices on the PATH)'
     elif tool in ('muterm', 'natt'):
         name, image, build = {'muterm': ('MU-TERM', 'MUTERM_IMAGE', 'docker pull it'),
                               'natt': ('NaTT', 'NATT_IMAGE', 'build it with backends/natt-docker/build.sh')}[tool]
+        binary = native(tool)
+        if binary:
+            if tool == 'natt' and not which('z3'):
+                return 'NaTT: %s, but no z3 on the PATH (NaTT calls it)' % binary
+            return None
         if not _runnable(mttenv.get('DOCKER')):
-            return '%s: no docker (set DOCKER, or put docker on the PATH)' % name
+            return ('%s: neither installed (set %s, or put it on the PATH) nor docker (set DOCKER, '
+                    'or put docker on the PATH)' % (name, tool.upper()))
         why = _image_missing(mttenv.get(image))
-        if why:
+        if why and why.startswith('no image'):
             return '%s: %s (%s, or set %s)' % (name, why, build, image)
+        if why:
+            return '%s: %s' % (name, why)
     else:
         return 'unknown tool %s' % tool
     return None
@@ -1320,8 +1329,12 @@ class Run:
                 t0 = time.time()
                 try:
                     env = dict(os.environ)
-                    if tool == 'aprove':
+                    if tool == 'aprove' and _runnable(mttenv.get('YICES2')):
                         env['PATH'] = YICES1_SHIM + os.pathsep + env.get('PATH', '')
+                    if tool in ('muterm', 'natt'):
+                        env.pop(tool.upper(), None)
+                        if native(tool):
+                            env[tool.upper()] = native(tool)
                     p = subprocess.Popen(tool_command(tool, path, self.timeout), stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
                                          cwd=self.work, env=env, start_new_session=True)

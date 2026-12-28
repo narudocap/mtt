@@ -62,22 +62,8 @@ red in OS2U-TEST : hasEq(getEqs(upModule('NATS-U, true)), (eq 's-Nat['X1:U] = 's
 red in OS2U-TEST : nEqs(getEqs(upModule('NATS-U, true))) == 17 .
 ---- A computation of NATS, with labels: p(s(0)) is 0.
 red in OS2U-TEST : reduce('NATS-U, 'p-NzNat['s-Zero['0.U]]) == '0.U .
----- An iterated term (iter attribute: 2 is s_^2(0) in NAT) is unfolded, each
----- s labelled with the floor of its own argument.
-set include BOOL off .
-fmod ITER is
-  sorts Zero NzNat Nat .
-  subsorts Zero NzNat < Nat .
-  op 0 : -> Zero .
-  op s_ : Nat -> NzNat [iter] .
-  op i : -> Nat .
-  eq i = s s 0 .
-endfm
-set include BOOL on .
-make ITER-U is OS2U[ITER] endm
-red in OS2U-TEST : hasEq(getEqs(upModule('ITER-U, true)), (eq 'i.U = 's_-NzNat['s_-Zero['0.U]] [none] .)) .
----- A module with identity attributes is refused (ID-REMOVE first), and
----- so is one with memberships (MB2OS first).
+---- A module with identity attributes is refused (ID-REMOVE first), so is
+---- one with memberships (MB2OS first), and one with iter attributes.
 set include BOOL off .
 fmod NATS-ID is
   sort Nat .
@@ -97,4 +83,17 @@ endfm
 set include BOOL on .
 red in OS2U : os2u(upModule('MB, false), nil, empty, nil, empty, upModule('MB, true))
   == {nil, warning("OS2U: the module has memberships; apply MB2OS first.")} .
+---- And so is one with an operator with the iter attribute (2 is s_^2(0)).
+set include BOOL off .
+fmod ITER is
+  sorts Zero NzNat Nat .
+  subsorts Zero NzNat < Nat .
+  op 0 : -> Zero .
+  op s_ : Nat -> NzNat [iter] .
+  op i : -> Nat .
+  eq i = s s 0 .
+endfm
+set include BOOL on .
+red in OS2U : os2u(upModule('ITER, false), nil, empty, nil, empty, upModule('ITER, true))
+  == {nil, warning("OS2U: the module has operators with the iter attribute, not handled.")} .
 quit

@@ -1,8 +1,9 @@
 #!/bin/bash
 # muterm-local.sh FILE [TIMEOUT]
 #
-# Run MU-TERM (Linux x86-64) on FILE inside the TermCOMP 2025 container
-# (Colima, linux/amd64 via Rosetta) and print MU-TERM's output.
+# Run MU-TERM on FILE and print its output: the binary MUTERM when it is
+# set (Linux x86-64), otherwise inside the TermCOMP 2025 container (on
+# macOS with Colima, linux/amd64 via Rosetta).
 #   FILE     old TPDB format (VAR, THEORY, STRATEGY, CONDITIONTYPE, RULES).
 #            MU-TERM picks the reader by extension: .maude and .obj go to its
 #            OBJ/Maude reader, which crashes in every build (termination.py
@@ -16,10 +17,14 @@
 # kill. Do not combine MUTERM_ARGS=--termination with the timeout: MU-TERM
 # then prints nothing.
 # Environment:
+#   MUTERM         MU-TERM's binary, run directly (no Docker); with MUTERM_ARGS,
+#                  MUTERM_GRACE (MUTERM_IMAGE, MUTERM_BIN, MUTERM_MEMORY,
+#                  DOCKER are then not used)
 #   MUTERM_IMAGE   image (default raulgut/muterm-image:term-comp2025, the
 #                  TermCOMP 2025/2026 image, which Raul Gutierrez recommends;
 #                  docker pull it, or docker load -i the Zenodo copy,
-#                  record 22045719; muterm:local,
+#                  record 22045719, which loads as
+#                  termcomp/2025_muterm-image:term-comp2025; muterm:local,
 #                  built with muterm-docker/build.sh, is the older binary)
 #   MUTERM_BIN     the binary, in the image's working directory (default muterm;
 #                  muterm-gtrs in raulgut/muterm-gtrs-image)
@@ -44,6 +49,35 @@ if [ ! -f "$file" ]; then
   exit 2
 fi
 case $tmo in ''|*[!0-9]*) echo "muterm-local: TIMEOUT must be a positive integer" >&2; exit 2;; esac
+# shellcheck disable=SC2206
+extra=(${MUTERM_ARGS:-})
+
+# The binary, when installed: MU-TERM's own timeout (-t), and a watchdog
+# that kills it (and its children) TIMEOUT+MUTERM_GRACE seconds after start.
+if [ -n "${MUTERM:-}" ]; then
+  outf=$(mktemp "${TMPDIR:-/tmp}/muterm-out.XXXXXX")
+  flag="$outf.timeout"
+  "$MUTERM" -i "$file" -t "$tmo" ${extra[@]+"${extra[@]}"} > "$outf" &
+  pid=$!
+  trap 'pkill -P $pid 2>/dev/null; kill $pid 2>/dev/null; rm -f "$outf" "$flag"; exit 130' INT TERM
+  ( trap - INT TERM
+    sleep $((tmo + grace)) & s=$!
+    trap 'kill $s 2>/dev/null; exit 0' TERM
+    wait $s
+    touch "$flag"; pkill -9 -P $pid; kill -9 $pid ) >/dev/null 2>&1 &
+  wd=$!
+  wait $pid
+  rc=$?
+  kill $wd 2>/dev/null; wait $wd 2>/dev/null
+  cat "$outf"
+  if [ -e "$flag" ] || { [ "$rc" -eq 2 ] && [ ! -s "$outf" ]; }; then
+    rm -f "$flag" "$outf"
+    echo "TIMEOUT"
+    exit 124
+  fi
+  rm -f "$outf"
+  exit $rc
+fi
 
 [ -d /opt/homebrew/bin ] && export PATH="/opt/homebrew/bin:$PATH"
 docker=${DOCKER:-docker}
@@ -66,8 +100,6 @@ name="muterm-$$-$RANDOM"
 
 memopt=()
 [ -n "${MUTERM_MEMORY:-}" ] && memopt=(--memory "$MUTERM_MEMORY")
-# shellcheck disable=SC2206
-extra=(${MUTERM_ARGS:-})
 
 outf=$(mktemp "${TMPDIR:-/tmp}/muterm-out.XXXXXX")
 cleanup() { "$docker" kill "$name" >/dev/null 2>&1; rm -f "$outf"; }
