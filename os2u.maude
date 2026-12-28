@@ -181,11 +181,26 @@ fmod OS2U is
   ---- of the least sorts of its arguments (an operator with axioms: of its kind, axLab)
   eq floor(M, V) = qid(string(getName(V)) + ":U") .
   eq floor(M, C) = qid(string(getName(C)) + ".U") .
+  ---- an iterated term f^n(t) (f with the iter attribute, as the s_ of NAT: 2 is s_^2(0))
+  ---- is n applications of f, each labelled with the floor of its own argument
+  ---- (s_-NzNat(s_-Zero(0)))
+  ceq floor(M, F[T]) = floor(M, unIter(qid(substr(string(F), 0, P:Nat)), N, T))
+    if P:Nat := rfind(string(F), "^", length(string(F)))
+    /\ N := rat(substr(string(F), s P:Nat, length(string(F))), 10)
+    /\ iterOp(getOps(M), qid(substr(string(F), 0, P:Nat))) .
   eq floor(M, F[NTL])
     = (if axOp(M, F, leastSorts(M, NTL)) then axLab(M, F, leastSort(M, F[NTL]))
-       else lab(F, leastSorts(M, NTL)) fi)[floors(M, NTL)] .
+       else lab(F, leastSorts(M, NTL)) fi)[floors(M, NTL)] [owise] .
   eq floors(M, (T, TL)) = floor(M, T), floors(M, TL) .
   eq floors(_, empty) = empty .
+
+  op unIter : Qid Nat Term -> Term .
+  eq unIter(F, 0, T) = T .
+  eq unIter(F, s N, T) = F[unIter(F, N, T)] .
+
+  op iterOp : OpDeclSet Qid -> Bool .
+  eq iterOp((op F : _ -> _ [iter _] .) ODS, F) = true .
+  eq iterOp(_, _) = false [owise] .
 
   op leastSorts : Module TermList -> TypeList .
   eq leastSorts(M, (T, TL)) = leastSort(M, T) leastSorts(M, TL) .

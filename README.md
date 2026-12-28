@@ -15,9 +15,10 @@ It handles order-sorted functional and system modules with memberships,
 conditional equations and rules (also with matching and rewrite conditions),
 associativity, commutativity and identity axioms, `owise` equations, the
 evaluation strategies `strat` and `frozen`, and `BOOL`'s polymorphic
-built-ins (`if_then_else_fi`, `_==_`, `_=/=_`). Out of scope: the other
-built-in operators with arguments (those of `NAT`, `INT`, `STRING`, ...),
-and statements whose left side is a variable.
+built-ins (`if_then_else_fi`, `_==_`, `_=/=_`). Out of scope: modules
+with other built-in operators with arguments, declared or imported, used
+or not (those of `NAT`, `INT`, `STRING`, ...), and statements whose left
+side is a variable.
 
 The full user documentation is at <https://narudocap.github.io/mtt/> (see
 [Documentation](#documentation) to build it locally).

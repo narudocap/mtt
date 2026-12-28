@@ -107,9 +107,10 @@ stopped. [The routes](routes.md) explains them.
   {src}`examples/nat-id-loop.maude` is a module that does loop.
 
 `UNSUPPORTED`
-: the module uses built-in operators with arguments other than `BOOL`'s
-  polymorphic ones (those of `NAT`, `INT`, `STRING`, …), which C++ code
-  evaluates, or has a statement whose left side is a variable.
+: the module has, declared or imported (used or not), built-in operators
+  with arguments other than `BOOL`'s polymorphic ones (those of `NAT`,
+  `INT`, `STRING`, …), which C++ code evaluates, or has a statement whose
+  left side is a variable.
 
 ## By hand
 

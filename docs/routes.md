@@ -176,7 +176,8 @@ can be equal or not to anything, and it is not implemented.
 
 The other built-in operators with arguments (those of `NAT`, `INT`,
 `FLOAT`, `STRING`, `QID`, ...) are evaluated by C++ code; a module that
-uses them is `UNSUPPORTED`; so is one with a statement whose left side is
+has one, declared or imported, used or not (its flattened form is
+checked), is `UNSUPPORTED`; so is one with a statement whose left side is
 a variable.
 
 Equations with the `owise` attribute are taken as ordinary equations. Maude

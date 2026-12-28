@@ -25,11 +25,6 @@
 ----   tpdbRules(M)  the rules, as tpdbEqs gives the equations (termination.py
 ----                turns them into equations with RL2EQ when the rules are
 ----                checked; it reads them here for their operators).
-----   tpdbUses(M, B) (use NAME KIND) for each application of an operator in
-----                the executable equations (and the rules, if B), with the
-----                kind of the application: which declaration of an
-----                overloaded name is used (BOOL's _xor_, or NAT's built-in
-----                one), which the sortless terms of tpdbEqs do not say.
 
 fmod TPDB-OUT is
   pr META-LEVEL .
@@ -154,47 +149,6 @@ fmod TPDB-OUT is
   eq tpdbConds((T = T') /\ Cd) = " (eq " + tpdbT(T) + " " + tpdbT(T') + " )" + tpdbConds(Cd) .
   eq tpdbConds((T : _) /\ Cd) = " (mb " + tpdbT(T) + " )" + tpdbConds(Cd) .
   eq tpdbConds((T => T') /\ Cd) = " (match " + tpdbT(T') + " " + tpdbT(T) + " )" + tpdbConds(Cd) .
-
-  ---- The applications of operators, with their kinds
-  op tpdbUses : Module Bool -> String .
-  eq tpdbUses(M, B) = tpdbUsesE(M, getEqs(M)) + (if B then tpdbUsesR(M, tpdbRls(M)) else "" fi) .
-
-  op tpdbUsesE : Module EquationSet -> String .
-  eq tpdbUsesE(M, none) = "" .
-  eq tpdbUsesE(M, (eq L = R [AtS] .) EqS)
-    = (if tpdbNonexec(AtS) then "" else tpdbUsesT(M, L) + tpdbUsesT(M, R) fi) + tpdbUsesE(M, EqS) .
-  eq tpdbUsesE(M, (ceq L = R if Cd [AtS] .) EqS)
-    = (if tpdbNonexec(AtS) then "" else tpdbUsesT(M, L) + tpdbUsesT(M, R) + tpdbUsesC(M, Cd) fi)
-      + tpdbUsesE(M, EqS) .
-
-  op tpdbUsesR : Module RuleSet -> String .
-  eq tpdbUsesR(M, none) = "" .
-  eq tpdbUsesR(M, (rl L => R [AtS] .) RlS)
-    = (if tpdbNonexec(AtS) then "" else tpdbUsesT(M, L) + tpdbUsesT(M, R) fi) + tpdbUsesR(M, RlS) .
-  eq tpdbUsesR(M, (crl L => R if Cd [AtS] .) RlS)
-    = (if tpdbNonexec(AtS) then "" else tpdbUsesT(M, L) + tpdbUsesT(M, R) + tpdbUsesC(M, Cd) fi)
-      + tpdbUsesR(M, RlS) .
-
-  op tpdbUsesC : Module Condition -> String .
-  eq tpdbUsesC(M, nil) = "" .
-  eq tpdbUsesC(M, (T := T') /\ Cd) = tpdbUsesT(M, T) + tpdbUsesT(M, T') + tpdbUsesC(M, Cd) .
-  eq tpdbUsesC(M, (T = T') /\ Cd) = tpdbUsesT(M, T) + tpdbUsesT(M, T') + tpdbUsesC(M, Cd) .
-  eq tpdbUsesC(M, (T => T') /\ Cd) = tpdbUsesT(M, T) + tpdbUsesT(M, T') + tpdbUsesC(M, Cd) .
-  eq tpdbUsesC(M, (T : _) /\ Cd) = tpdbUsesT(M, T) + tpdbUsesC(M, Cd) .
-
-  op tpdbUsesT : Module Term -> String .
-  eq tpdbUsesT(M, V) = "" .
-  eq tpdbUsesT(M, C) = "" .
-  eq tpdbUsesT(M, F[NTL]) = "(use " + tpdbName(F) + " " + tpdbUseKind(M, F[NTL]) + " ) " + tpdbUsesTs(M, NTL) .
-
-  op tpdbUsesTs : Module TermList -> String .
-  eq tpdbUsesTs(M, empty) = "" .
-  eq tpdbUsesTs(M, (T, TL)) = tpdbUsesT(M, T) + tpdbUsesTs(M, TL) .
-
-  ---- the kind of a term; ? if Maude gives none
-  op tpdbUseKind : Module Term -> String .
-  ceq tpdbUseKind(M, T) = tpdbKind(M, Ty) if Ty := leastSort(M, T) .
-  eq tpdbUseKind(M, T) = "?" [owise] .
 
   op tpdbNonexec : AttrSet -> Bool .
   eq tpdbNonexec(nonexec AtS) = true .

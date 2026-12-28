@@ -478,10 +478,16 @@ def analyse(sess, module, rules):
     text = sess.string('tpdbEqs(%s)' % q) + (sess.string('tpdbRules(%s)' % q) if feats['rules'] else '')
     trees = sexprs(text)
 
+    def unit(name, n):
+        """The operator of f^n(t), an iterated term (iter attribute: Maude
+        writes 2 as s_^2(0)), is f; others are themselves."""
+        m = re.match(r'^(.+)\^(\d+)$', name)
+        return m.group(1) if m and n == 1 and (name, 1) not in ops and (m.group(1), 1) in ops else name
+
     def keys(ts):
         out = set()
         for t in subterms(ts):
-            k = (t[0], len(t) - 1)
+            k = (unit(t[0], len(t) - 1), len(t) - 1)
             out.add(k if k in ops or (t[0], 2) not in ops else (t[0], 2))
         return out
     used = keys(trees)
@@ -519,33 +525,22 @@ def analyse(sess, module, rules):
     feats['not_innermost_cs'] = sorted({o.name for o in uops.values() if not o.innermost_cs()})
     feats['restricted'] = sorted({o.name for o in uops.values()
                                   if o.mu() != set(range(1, o.arity + 1))})
-    # the built-in operators with arguments that the statements use: an
-    # unused one (as the _==_ of BOOL, imported by default) adds steps that
-    # remove it, and never creates it again, so it cannot cause a loop.
-    # BOOL's polymorphic ones are given rules (see tpdb); the others are not
-    # handled
-    # A declaration counts if the statements apply the name at its result
-    # kind: a module that imports NAT has NAT's built-in _xor_ next to
-    # BOOL's, defined by equations, and BOOL's equations use only the latter.
-    # Unknown kinds (?) and polymorphic declarations count.
-    kinds = {}
-    for t in sexprs(sess.string('tpdbUses(%s, %s)' % (q, 'true' if feats['rules'] else 'false'))):
-        kinds.setdefault(t[1], set()).add(t[2])
-
-    def used_decl(name, d):
-        ks = kinds.get(name, {'?'})
-        return '?' in ks or not d[3].endswith(']') or any(d[3] == k or d[3].endswith(',' + k) for k in ks)
-    builtin = {k for k, o in uops.items() if any('special' in d[0] and used_decl(k[0], d) for d in o.decls)}
-    feats['builtins'] = sorted(k[0] for k in builtin if k in BOOL_BUILTINS)
-    specials = sorted(k[0] for k in builtin if k not in BOOL_BUILTINS)
+    # BOOL's polymorphic built-ins that the statements use: they are given
+    # rules (see tpdb). Any other built-in operator with arguments (special
+    # attribute) in the flattened module, used or not, puts it out of scope:
+    # C++ code evaluates it, and no rules model it
+    feats['builtins'] = sorted(k[0] for k, o in uops.items()
+                               if k in BOOL_BUILTINS and any('special' in d[0] for d in o.decls))
+    specials = sorted({k[0] for k, o in ops.items()
+                       if k not in BOOL_BUILTINS and any('special' in d[0] for d in o.decls)})
     feats['no_transfer'] = no_transfer(feats, ops, trees)
     # BOOL's _==_ and _=/=_ are in the module (BOOL included, as by default)
     feats['bool_specials'] = any('special' in d[0] for k in (('_==_', 2), ('_=/=_', 2)) if k in ops
                                  for d in ops[k].decls)
     scope = []
     if specials:
-        scope.append('built-in operators with arguments (special attribute), evaluated by C++ code, '
-                     'not by equations: %s' % ' '.join(specials))
+        scope.append('built-in operators with arguments (special attribute) in the module or its '
+                     'imports, evaluated by C++ code, not by equations: %s' % ' '.join(specials))
     n = feats['varlhseqs'] + (feats['varlhsrls'] if feats['rules'] else 0)
     if n:
         scope.append('%d statement%s whose left side is a variable (it rewrites every term of its kind)'
