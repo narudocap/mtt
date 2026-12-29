@@ -14,9 +14,9 @@ below), tell MTT where the programs are, and check:
 | Part | Needs | Without it |
 |---|---|---|
 | `mtt.py`, the transformers | Maude with module transformers; Python 3 (no packages) | nothing runs |
-| AProVE | Java, `aprove.jar`, Yices 2 | not used |
-| MU-TERM | Docker (on macOS: Colima) and MU-TERM's image | not used |
-| NaTT | Docker (on macOS: Colima) and NaTT's image, built locally | not used |
+| AProVE | Java, `aprove.jar`; Yices 2 optional (it proves more with it) | not used |
+| MU-TERM | its binary (Linux x86-64), or Docker (on macOS: Colima) and MU-TERM's image | not used |
+| NaTT | its binary and Z3, or Docker (on macOS: Colima) and NaTT's image, built locally | not used |
 
 The termination tools are optional: install as many as you like, and
 `mtt.py` uses those it finds, with nothing else to set (`--tools` restricts
