@@ -108,9 +108,20 @@ default name or set `MUTERM_IMAGE` to it:
     docker load -i FILE
     docker tag termcomp/2025_muterm-image:term-comp2025 raulgut/muterm-image:term-comp2025
 
-On Linux, MU-TERM can also run without Docker: set `MUTERM` to its binary
-(Linux x86-64; the `muterm` of the image, for instance, taken out with
-`docker cp`), or put it on the `PATH` as `muterm`.
+On Linux (x86-64), MU-TERM can also run without Docker. It needs the
+programs next to it in the image's folder `/app` (`timelimit`, `nlsol`,
+`yices`, `barcelogicNIA`, ...), which it calls as `./timelimit`, ...: copy
+the whole folder, not only the binary,
+
+    id=$(docker create raulgut/muterm-image:term-comp2025)
+    docker cp "$id":/app ~/muterm
+    docker rm "$id"
+    rm ~/muterm/muterm.sif            # 700 MB, not used
+
+and set `MUTERM` to `~/muterm/muterm` (or link it on the `PATH` as
+`muterm`). {src}`backends/muterm-local.sh` runs MU-TERM in a fresh
+directory of links to that folder, since MU-TERM also writes its scratch
+files in the current directory.
 
 MU-TERM's reader of Maude/OBJ syntax fails on every module, with or without
 equations (`Missing field in record construction trsEquations`), in this

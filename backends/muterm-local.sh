@@ -17,7 +17,8 @@
 # kill. Do not combine MUTERM_ARGS=--termination with the timeout: MU-TERM
 # then prints nothing.
 # Environment:
-#   MUTERM         MU-TERM's binary, run directly (no Docker); with MUTERM_ARGS,
+#   MUTERM         MU-TERM's binary, run directly (no Docker), in the folder of
+#                  the programs it calls (the image's /app); with MUTERM_ARGS,
 #                  MUTERM_GRACE (MUTERM_IMAGE, MUTERM_BIN, MUTERM_MEMORY,
 #                  DOCKER are then not used)
 #   MUTERM_IMAGE   image (default raulgut/muterm-image:term-comp2025, the
@@ -54,12 +55,23 @@ extra=(${MUTERM_ARGS:-})
 
 # The binary, when installed: MU-TERM's own timeout (-t), and a watchdog
 # that kills it (and its children) TIMEOUT+MUTERM_GRACE seconds after start.
+# MU-TERM calls the programs next to it as ./timelimit, ./yices, ... and
+# writes its scratch files (yices.in, ...) in the current directory: it runs
+# in a fresh directory of links to its own, so that runs at once do not clash.
 if [ -n "${MUTERM:-}" ]; then
-  outf=$(mktemp "${TMPDIR:-/tmp}/muterm-out.XXXXXX")
-  flag="$outf.timeout"
-  "$MUTERM" -i "$file" -t "$tmo" ${extra[@]+"${extra[@]}"} > "$outf" &
+  case $file in /*) ;; *) file="$PWD/$file";; esac
+  mreal=$(readlink -f "$MUTERM" 2>/dev/null || echo "$MUTERM")
+  mdir=$(cd "$(dirname "$mreal")" && pwd) || exit 2
+  mbin=$(basename "$mreal")
+  wdir=$(mktemp -d "${TMPDIR:-/tmp}/muterm-run.XXXXXX")
+  for f in "$mdir"/*; do
+    case $(basename "$f") in *.sif) ;; *) ln -s "$f" "$wdir/" ;; esac
+  done
+  outf="$wdir/muterm.stdout"
+  flag="$wdir/muterm.timeout"
+  ( cd "$wdir" && exec "./$mbin" -i "$file" -t "$tmo" ${extra[@]+"${extra[@]}"} ) > "$outf" &
   pid=$!
-  trap 'pkill -P $pid 2>/dev/null; kill $pid 2>/dev/null; rm -f "$outf" "$flag"; exit 130' INT TERM
+  trap 'pkill -P $pid 2>/dev/null; kill $pid 2>/dev/null; rm -rf "$wdir"; exit 130' INT TERM
   ( trap - INT TERM
     sleep $((tmo + grace)) & s=$!
     trap 'kill $s 2>/dev/null; exit 0' TERM
@@ -71,11 +83,11 @@ if [ -n "${MUTERM:-}" ]; then
   kill $wd 2>/dev/null; wait $wd 2>/dev/null
   cat "$outf"
   if [ -e "$flag" ] || { [ "$rc" -eq 2 ] && [ ! -s "$outf" ]; }; then
-    rm -f "$flag" "$outf"
+    rm -rf "$wdir"
     echo "TIMEOUT"
     exit 124
   fi
-  rm -f "$outf"
+  rm -rf "$wdir"
   exit $rc
 fi
 

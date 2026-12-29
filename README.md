@@ -122,11 +122,13 @@ it proves more.
    no longer available; MTT's shim `backends/yices1-shim/yices` runs Yices
    2 in its place.
 
-**MU-TERM and NaTT installed**, on Linux, without Docker: MU-TERM's binary
-(Linux x86-64; it is also the `muterm` in its image), and NaTT compiled from
+**MU-TERM and NaTT installed**, on Linux, without Docker: MU-TERM's folder
+(Linux x86-64), the folder `/app` of its image, copied whole, since MU-TERM
+calls the programs next to it (see
+[docs/installation.md](docs/installation.md#mu-term)), and NaTT compiled from
 [its sources](https://github.com/AkihisaYamada/NaTT) (`make` gives
 `bin/NaTT.exe`) with [Z3](https://github.com/Z3Prover/z3) on the `PATH`. Set
-`MUTERM` and `NATT` to them in step 5 (or put them on the `PATH` as
+`MUTERM` (its `muterm`) and `NATT` to them in step 5 (or put them on the `PATH` as
 `muterm`, and `NaTT` or `NaTT.exe`). Then the rest of this step is not
 needed.
 

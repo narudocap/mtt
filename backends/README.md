@@ -5,7 +5,7 @@
 | `termination.py` | The engine of `mtt.py` (a library): the module's features, the routes (`routes`), building each one with the transformers (`build`), the TPDB problem (`tpdb`), the tools (`tools_for`, `tool_command`), and the parallel runs (`Run`, `termination`). Its docstring describes the routes; `docs/routes.md` too. |
 | `tpdb.maude` | What the engine reads of a module, at the meta level (`TPDB-OUT`): its operators with their attributes (`tpdbOps`), its equations and rules with their conditions (`tpdbEqs`, `tpdbRules`), its features (`tpdbInfo`). |
 | `yices1-shim/yices` | Yices 1's command line for AProVE, run by Yices 2 (`YICES2`): see below. |
-| `muterm-local.sh`, `muterm-docker/` | MU-TERM, `muterm-local.sh FILE [TIMEOUT]`: the binary `MUTERM` if set, otherwise in a Linux x86-64 container (Colima); `MUTERM_IMAGE`, `MUTERM_BIN` choose another image or binary. `muterm-docker/build.sh` builds the image `muterm:local`. |
+| `muterm-local.sh`, `muterm-docker/` | MU-TERM, `muterm-local.sh FILE [TIMEOUT]`: the binary `MUTERM` if set (in the copy of the image's folder `/app`, with the programs it calls), otherwise in a Linux x86-64 container (Colima); `MUTERM_IMAGE`, `MUTERM_BIN` choose another image or binary. `muterm-docker/build.sh` builds the image `muterm:local`. |
 | `natt-local.sh`, `natt-docker/`, `trs2xtc.py` | NaTT, `natt-local.sh FILE [TIMEOUT]`: the binary `NATT` if set (with `z3` on the `PATH`), otherwise in the image `NATT_IMAGE` (`natt-docker/build.sh`); the problem converted to XTC by `trs2xtc.py`. |
 
 What the tools take:
